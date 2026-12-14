@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/word_entry.dart';
+import '../providers/word_provider.dart';
+
+class EditPage extends StatefulWidget {
+  final WordEntry? entry;
+  const EditPage({super.key, this.entry});
+
+  @override
+  State<EditPage> createState() => _EditPageState();
+}
+
+class _EditPageState extends State<EditPage> {
+  final _wordCtrl = TextEditingController();
+  final _meaningCtrl = TextEditingController();
+  final _tagCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
+  String _type = '单词';
+  static const _types = ['单词', '缩写', '短语', '其他'];
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.entry;
+    if (e != null) {
+      _wordCtrl.text = e.word;
+      _meaningCtrl.text = e.meaning;
+      _tagCtrl.text = e.tag;
+      _noteCtrl.text = e.note;
+      _type = e.type;
+    }
+  }
+
+  @override
+  void dispose() {
+    _wordCtrl.dispose();
+    _meaningCtrl.dispose();
+    _tagCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final word = _wordCtrl.text.trim();
+    final meaning = _meaningCtrl.text.trim();
+    if (word.isEmpty || meaning.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('词条和意思不能为空')),
+      );
+      return;
+    }
+    final now = DateTime.now().toIso8601String();
+    final old = widget.entry;
+    final entry = WordEntry(
+      id: old?.id,
+      word: word,
+      meaning: meaning,
+      type: _type,
+      tag: _tagCtrl.text.trim(),
+      note: _noteCtrl.text.trim(),
+      example: old?.example ?? '',
+      mastery: old?.mastery ?? 0,
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    );
+    final vm = context.read<WordProvider>();
+    if (old == null) {
+      await vm.add(entry);
+    } else {
+      await vm.updateEntry(entry);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.entry == null ? '添加词条' : '编辑词条')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _wordCtrl,
+            decoration: const InputDecoration(
+              labelText: '单词 / 缩写',
+              hintText: '如：LLM、meticulous',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _meaningCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: '意思 / 解释',
+              hintText: '写下你自己的理解，记得更牢',
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: _type,
+            items: [
+              for (final t in _types) DropdownMenuItem(value: t, child: Text(t)),
+            ],
+            onChanged: (v) => setState(() => _type = v ?? '单词'),
+            decoration: const InputDecoration(labelText: '类型'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tagCtrl,
+            decoration: const InputDecoration(
+              labelText: '分类标签（选填）',
+              hintText: '如：IT / 日常 / 考试',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _noteCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: '备注（选填）',
+              hintText: '在哪种语境下遇到的？',
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _save, child: const Text('保存')),
+        ],
+      ),
+    );
+  }
+}
