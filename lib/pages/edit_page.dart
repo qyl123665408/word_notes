@@ -32,9 +32,9 @@ class _EditPageState extends State<EditPage> {
       _noteCtrl.text = e.note;
       _exampleCtrl.text = e.example;
       _type = e.type;
-    } else if (prefillWord != null && prefillWord!.isNotEmpty) {
+    } else if (widget.prefillWord != null && widget.prefillWord!.isNotEmpty) {
       // 从网页取词过来，只填"单词"框，其余留给用户补
-      _wordCtrl.text = prefillWord!;
+      _wordCtrl.text = widget.prefillWord!;
     }
   }
 

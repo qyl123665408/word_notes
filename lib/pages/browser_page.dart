@@ -60,7 +60,7 @@ class _BrowserPageState extends State<BrowserPage> {
       })();
     ''';
     try {
-      await _controller.runJavascript(js);
+      await _controller.runJavaScript(js);
     } catch (_) {}
   }
 
