@@ -16,6 +16,7 @@ class _EditPageState extends State<EditPage> {
   final _meaningCtrl = TextEditingController();
   final _tagCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+  final _exampleCtrl = TextEditingController();
   String _type = '单词';
   static const _types = ['单词', '缩写', '短语', '其他'];
 
@@ -28,6 +29,7 @@ class _EditPageState extends State<EditPage> {
       _meaningCtrl.text = e.meaning;
       _tagCtrl.text = e.tag;
       _noteCtrl.text = e.note;
+      _exampleCtrl.text = e.example;
       _type = e.type;
     }
   }
@@ -38,6 +40,7 @@ class _EditPageState extends State<EditPage> {
     _meaningCtrl.dispose();
     _tagCtrl.dispose();
     _noteCtrl.dispose();
+    _exampleCtrl.dispose();
     super.dispose();
   }
 
@@ -59,7 +62,7 @@ class _EditPageState extends State<EditPage> {
       type: _type,
       tag: _tagCtrl.text.trim(),
       note: _noteCtrl.text.trim(),
-      example: old?.example ?? '',
+      example: _exampleCtrl.text.trim(),
       mastery: old?.mastery ?? 0,
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
@@ -120,6 +123,15 @@ class _EditPageState extends State<EditPage> {
             decoration: const InputDecoration(
               labelText: '备注（选填）',
               hintText: '在哪种语境下遇到的？',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _exampleCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: '例句（选填）',
+              hintText: '复习卡片翻面时会显示，帮助记忆',
             ),
           ),
           const SizedBox(height: 24),

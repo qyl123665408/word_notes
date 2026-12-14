@@ -71,6 +71,14 @@ class DetailPage extends StatelessWidget {
             Text('备注', style: Theme.of(context).textTheme.titleMedium),
             Text(entry.note),
           ],
+          if (entry.example.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text('例句', style: Theme.of(context).textTheme.titleMedium),
+            Text(entry.example),
+          ],
+          const SizedBox(height: 20),
+          Text('掌握程度 ${entry.mastery}/5',
+              style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 32),
           Text(
             '创建于 ${entry.createdAt.substring(0, 10)}',

@@ -4,6 +4,8 @@ import '../providers/word_provider.dart';
 import '../widgets/word_card.dart';
 import 'edit_page.dart';
 import 'detail_page.dart';
+import 'review_page.dart';
+import 'stats_page.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -12,9 +14,35 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = context.watch<WordProvider>();
     return Scaffold(
-      appBar: AppBar(title: const Text('我的词本')),
+      appBar: AppBar(
+        title: const Text('我的词本'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bar_chart),
+            tooltip: '学习统计',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const StatsPage()),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ReviewPage()),
+                ),
+                icon: const Icon(Icons.quiz_outlined),
+                label: const Text('开始复习卡片'),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
