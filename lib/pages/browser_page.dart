@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/word_entry.dart';
+import '../data/settings_service.dart';
+import '../data/translation_service.dart';
 import 'edit_page.dart';
 
 /// 浏览器取词页：地址栏输入网址，WebView 加载网页。
 /// 注入 JavaScript 捕获用户长按选中的文字，底部弹出操作栏：
 /// - 「存为词条」：把选中文字带到添加页，预填到"单词/缩写"框
-/// - 「翻译」：占位功能（V3 暂未接入翻译服务，点击提示即将推出）
+/// - 「翻译」：按设置里选的方式，打开 DeepSeek 网页版（免费）或调用 API 自动翻译
 class BrowserPage extends StatefulWidget {
   const BrowserPage({super.key});
 
@@ -19,6 +21,7 @@ class _BrowserPageState extends State<BrowserPage> {
   final _urlCtrl = TextEditingController(text: 'https://');
   bool _loading = false;
   String _selectedText = '';
+  String _pendingFill = ''; // 打开 DeepSeek 网页后要尝试自动填入的词
   static const _homeUrl = 'https://www.bing.com';
 
   @override
@@ -27,7 +30,10 @@ class _BrowserPageState extends State<BrowserPage> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) => _injectSelectionCapture(),
+        onPageFinished: (url) {
+          _injectSelectionCapture();
+          _tryFillDeepSeek(url);
+        },
       ))
       ..addJavaScriptChannel(
         'WordPicker',
@@ -64,6 +70,44 @@ class _BrowserPageState extends State<BrowserPage> {
     } catch (_) {}
   }
 
+  /// 打开 DeepSeek 网页后，尝试把选中的词自动填进它的输入框。
+  /// 网页结构可能变化，填不上也不影响——用户可手动粘贴。
+  Future<void> _tryFillDeepSeek(String url) async {
+    if (_pendingFill.isEmpty ||
+        !url.contains('deepseek.com')) return;
+    final text = _pendingFill;
+    _pendingFill = '';
+    final escaped = text
+        .replaceAll(r'\', r'\\')
+        .replaceAll("'", r"\'")
+        .replaceAll('\n', ' ');
+    final js = """
+      (function() {
+        var boxes = document.querySelectorAll('textarea, [contenteditable="true"]');
+        if (boxes.length === 0) return;
+        var box = boxes[boxes.length - 1];
+        try {
+          box.focus();
+          if (box.tagName === 'TEXTAREA') {
+            box.value = '$escaped';
+            box.dispatchEvent(new Event('input', {bubbles: true}));
+          } else {
+            box.innerText = '$escaped';
+            box.dispatchEvent(new InputEvent('input', {bubbles: true}));
+          }
+        } catch (e) {}
+      })();
+    """;
+    try {
+      await _controller.runJavaScript(js);
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已打开 DeepSeek，若词没自动填入请手动粘贴：$text')),
+      );
+    }
+  }
+
   Future<void> _go() async {
     var url = _urlCtrl.text.trim();
     if (url.isEmpty) return;
@@ -96,10 +140,52 @@ class _BrowserPageState extends State<BrowserPage> {
     );
   }
 
-  void _showTranslationPlaceholder() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('翻译功能即将推出，敬请期待')),
+  Future<void> _translate() async {
+    final text = _selectedText;
+    if (text.isEmpty) return;
+    final mode = await SettingsService.getMode();
+
+    if (mode == 'web') {
+      // 免费网页版：打开 DeepSeek 官网，尝试自动填入选中的词
+      _clearSelection();
+      _pendingFill = text;
+      _urlCtrl.text = TranslationService.webUrl;
+      setState(() => _loading = true);
+      await _controller.loadRequest(Uri.parse(TranslationService.webUrl));
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+
+    // API 方式：调用接口，弹窗显示结果
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
     );
+    try {
+      final result = await TranslationService.translate(text);
+      if (mounted) Navigator.pop(context); // 关闭转圈
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('翻译结果'),
+          content: SingleChildScrollView(child: Text(result)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) Navigator.pop(context); // 关闭转圈
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   @override
@@ -171,7 +257,7 @@ class _BrowserPageState extends State<BrowserPage> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _showTranslationPlaceholder,
+                          onPressed: _translate,
                           icon: const Icon(Icons.translate),
                           label: const Text('翻译'),
                         ),
