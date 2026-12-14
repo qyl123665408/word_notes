@@ -41,3 +41,15 @@ lib/
 flutter pub get
 flutter run
 ```
+
+## 下载安卓 APK（无需在本机装 Flutter）
+
+已配置 GitHub Actions 云端自动打包：每次推送到 `main` 分支都会自动构建 APK。
+
+1. 打开仓库页面 → 顶部 **Actions** 标签
+2. 左侧选 **构建安卓 APK** → 点开最新一次运行记录
+3. 拉到页面底部 **Artifacts** 区域 → 下载 `word-notes-apk`（压缩包）
+4. 解压得到 `app-release.apk`，传到安卓手机点击安装
+
+> 手机首次安装需开启「允许安装未知来源应用」。
+> 也可以手动触发：Actions → 构建安卓 APK → Run workflow。
