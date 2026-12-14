@@ -5,7 +5,8 @@ import '../providers/word_provider.dart';
 
 class EditPage extends StatefulWidget {
   final WordEntry? entry;
-  const EditPage({super.key, this.entry});
+  final String? prefillWord; // 浏览器取词时预填的单词
+  const EditPage({super.key, this.entry, this.prefillWord});
 
   @override
   State<EditPage> createState() => _EditPageState();
@@ -31,6 +32,9 @@ class _EditPageState extends State<EditPage> {
       _noteCtrl.text = e.note;
       _exampleCtrl.text = e.example;
       _type = e.type;
+    } else if (prefillWord != null && prefillWord!.isNotEmpty) {
+      // 从网页取词过来，只填"单词"框，其余留给用户补
+      _wordCtrl.text = prefillWord!;
     }
   }
 

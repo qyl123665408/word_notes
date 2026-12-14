@@ -6,6 +6,7 @@ import 'edit_page.dart';
 import 'detail_page.dart';
 import 'review_page.dart';
 import 'stats_page.dart';
+import 'browser_page.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -17,6 +18,14 @@ class HomePage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('我的词本'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.public),
+            tooltip: '网页取词',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const BrowserPage()),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.bar_chart),
             tooltip: '学习统计',

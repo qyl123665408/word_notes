@@ -31,6 +31,14 @@ jobs:
           flutter create --platforms=android .
           flutter pub get
 
+      - name: 确保网络权限（WebView 加载网页需要）
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET"/>' "$MANIFEST"
+          fi
+          grep "INTERNET" "$MANIFEST"
+
       - name: 打包 release APK
         run: flutter build apk --release
 
