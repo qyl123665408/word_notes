@@ -16,30 +16,39 @@ class TranslationService {
       throw Exception('还没有填写 API 密钥，请先到设置页填写');
     }
 
-    final response = await http.post(
-      Uri.parse(_apiUrl),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $key',
-      },
-      body: jsonEncode({
-        'model': 'deepseek-flash',
-        'messages': [
-          {
-            'role': 'system',
-            'content': '你是一个翻译助手。把用户输入的任意文本翻译成简体中文，只输出译文，不要解释、不要加引号、不要多余文字。',
+    final response = await http
+        .post(
+          Uri.parse(_apiUrl),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $key',
           },
-          {'role': 'user', 'content': text},
-        ],
-        'stream': false,
-      }),
-    ).timeout(const Duration(seconds: 30));
+          body: jsonEncode({
+            'model': 'deepseek-flash',
+            'messages': [
+              {
+                'role': 'system',
+                'content':
+                    '你是一个翻译助手。把用户输入的任意文本翻译成简体中文，只输出译文，不要解释、不要加引号、不要多余文字。',
+              },
+              {'role': 'user', 'content': text},
+            ],
+            'stream': false,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final choices = data['choices'] as List<dynamic>;
-      final message = choices[0]['message'] as Map<String, dynamic>;
-      return (message['content'] as String).trim();
+      if (choices.isEmpty) throw const FormatException('翻译服务返回了空结果');
+      final choice = choices.first as Map<String, dynamic>;
+      final message = choice['message'] as Map<String, dynamic>;
+      final content = message['content'] as String?;
+      if (content == null || content.trim().isEmpty) {
+        throw const FormatException('翻译服务返回了空结果');
+      }
+      return content.trim();
     } else {
       // 常见错误给友好提示
       if (response.statusCode == 401) {

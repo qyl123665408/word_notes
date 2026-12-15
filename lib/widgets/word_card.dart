@@ -12,7 +12,9 @@ class WordCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: ListTile(
         onTap: onTap,
-        leading: CircleAvatar(child: Text(entry.type.substring(0, 1))),
+        leading: CircleAvatar(
+          child: Text(entry.type.isEmpty ? '?' : entry.type.substring(0, 1)),
+        ),
         title: Text(
           entry.word,
           style: const TextStyle(fontWeight: FontWeight.bold),

@@ -13,9 +13,8 @@ class StatsPage extends StatelessWidget {
     final list = vm.allEntries;
     final total = list.length;
     final mastered = list.where((e) => e.mastery >= 5).length;
-    final avg = total == 0
-        ? 0.0
-        : list.fold<int>(0, (s, e) => s + e.mastery) / total;
+    final avg =
+        total == 0 ? 0.0 : list.fold<int>(0, (s, e) => s + e.mastery) / total;
 
     // 掌握程度 0~5 各档数量
     final masteryCounts = List<int>.filled(6, 0);
@@ -47,7 +46,8 @@ class StatsPage extends StatelessWidget {
                   children: [
                     Expanded(child: _StatCard(label: '总词条', value: '$total')),
                     const SizedBox(width: 12),
-                    Expanded(child: _StatCard(label: '已掌握', value: '$mastered')),
+                    Expanded(
+                        child: _StatCard(label: '已掌握', value: '$mastered')),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _StatCard(
@@ -58,7 +58,7 @@ class StatsPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 24),
-                _SectionTitle('掌握程度分布'),
+                const _SectionTitle('掌握程度分布'),
                 for (int i = 0; i <= 5; i++)
                   _BarRow(
                     label: '$i 级',
@@ -67,13 +67,21 @@ class StatsPage extends StatelessWidget {
                     color: i == 5 ? Colors.green : Colors.teal,
                   ),
                 const SizedBox(height: 24),
-                _SectionTitle('类型分布'),
+                const _SectionTitle('类型分布'),
                 for (final e in sortedTypes)
-                  _BarRow(label: e.key, value: e.value, max: total, color: Colors.blue),
+                  _BarRow(
+                      label: e.key,
+                      value: e.value,
+                      max: total,
+                      color: Colors.blue),
                 const SizedBox(height: 24),
-                _SectionTitle('标签分布'),
+                const _SectionTitle('标签分布'),
                 for (final e in sortedTags)
-                  _BarRow(label: e.key, value: e.value, max: total, color: Colors.orange),
+                  _BarRow(
+                      label: e.key,
+                      value: e.value,
+                      max: total,
+                      color: Colors.orange),
                 const SizedBox(height: 32),
               ],
             ),
@@ -133,7 +141,8 @@ class _BarRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          SizedBox(width: 64, child: Text(label, overflow: TextOverflow.ellipsis)),
+          SizedBox(
+              width: 64, child: Text(label, overflow: TextOverflow.ellipsis)),
           const SizedBox(width: 8),
           Expanded(
             child: ClipRRect(
@@ -141,13 +150,15 @@ class _BarRow extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: ratio,
                 minHeight: 14,
-                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                backgroundColor:
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
                 color: color,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(width: 28, child: Text('$value', textAlign: TextAlign.right)),
+          SizedBox(
+              width: 28, child: Text('$value', textAlign: TextAlign.right)),
         ],
       ),
     );

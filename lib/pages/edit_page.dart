@@ -19,6 +19,7 @@ class _EditPageState extends State<EditPage> {
   final _noteCtrl = TextEditingController();
   final _exampleCtrl = TextEditingController();
   String _type = '单词';
+  bool _saving = false;
   static const _types = ['单词', '缩写', '短语', '其他'];
 
   @override
@@ -49,6 +50,7 @@ class _EditPageState extends State<EditPage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final word = _wordCtrl.text.trim();
     final meaning = _meaningCtrl.text.trim();
     if (word.isEmpty || meaning.isEmpty) {
@@ -57,6 +59,7 @@ class _EditPageState extends State<EditPage> {
       );
       return;
     }
+
     final now = DateTime.now().toIso8601String();
     final old = widget.entry;
     final entry = WordEntry(
@@ -72,12 +75,23 @@ class _EditPageState extends State<EditPage> {
       updatedAt: now,
     );
     final vm = context.read<WordProvider>();
-    if (old == null) {
-      await vm.add(entry);
-    } else {
-      await vm.updateEntry(entry);
+    setState(() => _saving = true);
+    try {
+      if (old == null) {
+        await vm.add(entry);
+      } else {
+        await vm.updateEntry(entry);
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('保存失败，请检查后重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -107,7 +121,8 @@ class _EditPageState extends State<EditPage> {
           DropdownButtonFormField<String>(
             value: _type,
             items: [
-              for (final t in _types) DropdownMenuItem(value: t, child: Text(t)),
+              for (final t in _types)
+                DropdownMenuItem(value: t, child: Text(t)),
             ],
             onChanged: (v) => setState(() => _type = v ?? '单词'),
             decoration: const InputDecoration(labelText: '类型'),
@@ -139,7 +154,10 @@ class _EditPageState extends State<EditPage> {
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton(onPressed: _save, child: const Text('保存')),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? '保存中…' : '保存'),
+          ),
         ],
       ),
     );

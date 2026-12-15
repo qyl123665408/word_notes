@@ -8,7 +8,7 @@ class DatabaseHelper {
   static Database? _db;
 
   static const _table = 'words';
-  static const _version = 1;
+  static const _version = 2;
 
   Future<Database> get database async {
     _db ??= await _open();
@@ -22,7 +22,6 @@ class DatabaseHelper {
       path,
       version: _version,
       onCreate: (db, v) async {
-        // 一次性把所有字段建好：V1 用不到的先留空，避免以后改表结构
         await db.execute('''
           CREATE TABLE $_table (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,11 +36,28 @@ class DatabaseHelper {
             updatedAt TEXT NOT NULL
           )
         ''');
+        await _createIndexes(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await _createIndexes(db);
       },
     );
   }
 
-  Future<List<WordEntry>> queryAll({String keyword = '', String tag = ''}) async {
+  Future<void> _createIndexes(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_words_updatedAt ON $_table(updatedAt DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_words_word ON $_table(word)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_words_tag ON $_table(tag)',
+    );
+  }
+
+  Future<List<WordEntry>> queryAll(
+      {String keyword = '', String tag = ''}) async {
     final db = await database;
     final cond = <String>[];
     final args = <dynamic>[];
@@ -61,13 +77,16 @@ class DatabaseHelper {
       whereArgs: where == null ? null : args,
       orderBy: 'updatedAt DESC',
     );
-    return rows.map((m) => WordEntry.fromMap(Map<String, dynamic>.from(m))).toList();
+    return rows
+        .map((m) => WordEntry.fromMap(Map<String, dynamic>.from(m)))
+        .toList();
   }
 
   Future<List<String>> allTags() async {
     final db = await database;
     final rows = await db.rawQuery(
-      'SELECT DISTINCT tag FROM $_table WHERE tag <> ? ORDER BY tag', [''],
+      'SELECT DISTINCT tag FROM $_table WHERE tag <> ? ORDER BY tag',
+      [''],
     );
     return rows.map((r) => r['tag'] as String).toList();
   }
@@ -79,10 +98,15 @@ class DatabaseHelper {
   }
 
   Future<int> update(WordEntry e) async => (await database).update(
-        _table, e.toMap(), where: 'id = ?', whereArgs: [e.id],
+        _table,
+        e.toMap(),
+        where: 'id = ?',
+        whereArgs: [e.id],
       );
 
   Future<int> delete(int id) async => (await database).delete(
-        _table, where: 'id = ?', whereArgs: [id],
+        _table,
+        where: 'id = ?',
+        whereArgs: [id],
       );
 }

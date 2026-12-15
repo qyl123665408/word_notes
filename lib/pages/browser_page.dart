@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import '../models/word_entry.dart';
 import '../data/settings_service.dart';
 import '../data/translation_service.dart';
 import 'edit_page.dart';
@@ -73,8 +72,7 @@ class _BrowserPageState extends State<BrowserPage> {
   /// 打开 DeepSeek 网页后，尝试把选中的词自动填进它的输入框。
   /// 网页结构可能变化，填不上也不影响——用户可手动粘贴。
   Future<void> _tryFillDeepSeek(String url) async {
-    if (_pendingFill.isEmpty ||
-        !url.contains('deepseek.com')) return;
+    if (_pendingFill.isEmpty || !url.contains('deepseek.com')) return;
     final text = _pendingFill;
     _pendingFill = '';
     final escaped = text
@@ -157,6 +155,7 @@ class _BrowserPageState extends State<BrowserPage> {
     }
 
     // API 方式：调用接口，弹窗显示结果
+    if (!mounted) return;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -240,7 +239,8 @@ class _BrowserPageState extends State<BrowserPage> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(12)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

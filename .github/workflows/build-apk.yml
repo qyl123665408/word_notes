@@ -26,10 +26,19 @@ jobs:
           channel: stable
           cache: true
 
+      - name: 检查 Dart 格式
+        run: dart format --output=none --set-exit-if-changed lib test
+
       - name: 生成安卓原生工程并获取依赖
         run: |
           flutter create --platforms=android .
           flutter pub get
+
+      - name: 静态分析
+        run: flutter analyze
+
+      - name: 运行自动化测试
+        run: flutter test
 
       - name: 确保网络权限（WebView 加载网页需要）
         run: |

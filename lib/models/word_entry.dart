@@ -6,10 +6,9 @@ class WordEntry {
   final String tag; // 分类标签，如 IT、日常、考试
   final String note; // 备注
 
-  // 以下是【预留字段】：V1 用不到，但先建好，以后加功能不用改表结构
-  final String example; // 例句（V2 复习卡片用）
-  final int mastery; // 掌握程度 0-5（V2 学习统计用）
-  final String createdAt; // 创建时间（V3 云同步冲突判断用）
+  final String example; // 例句
+  final int mastery; // 掌握程度 0-5
+  final String createdAt; // 创建时间（云同步冲突判断用）
   final String updatedAt; // 更新时间
 
   const WordEntry({
@@ -52,6 +51,7 @@ class WordEntry {
       );
 
   WordEntry copyWith({
+    int? id,
     String? word,
     String? meaning,
     String? type,
@@ -59,17 +59,25 @@ class WordEntry {
     String? note,
     String? example,
     int? mastery,
-  }) =>
-      WordEntry(
-        id: id,
-        word: word ?? this.word,
-        meaning: meaning ?? this.meaning,
-        type: type ?? this.type,
-        tag: tag ?? this.tag,
-        note: note ?? this.note,
-        example: example ?? this.example,
-        mastery: mastery ?? this.mastery,
-        createdAt: createdAt,
-        updatedAt: DateTime.now().toIso8601String(),
-      );
+  }) {
+    final contentChanged = word != null && word != this.word ||
+        meaning != null && meaning != this.meaning ||
+        type != null && type != this.type ||
+        tag != null && tag != this.tag ||
+        note != null && note != this.note ||
+        example != null && example != this.example ||
+        mastery != null && mastery != this.mastery;
+    return WordEntry(
+      id: id ?? this.id,
+      word: word ?? this.word,
+      meaning: meaning ?? this.meaning,
+      type: type ?? this.type,
+      tag: tag ?? this.tag,
+      note: note ?? this.note,
+      example: example ?? this.example,
+      mastery: mastery ?? this.mastery,
+      createdAt: createdAt,
+      updatedAt: contentChanged ? DateTime.now().toIso8601String() : updatedAt,
+    );
+  }
 }

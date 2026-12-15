@@ -13,9 +13,6 @@
 - 翻译（两种方式，设置里切换）：
   - DeepSeek 网页版：免费，打开官网自动填入选中的词，手动看结果
   - DeepSeek API：填自己的密钥后一键自动翻译（按用量计费，很便宜）
-
-## 功能（V2）
-
 - 复习卡片：点卡片翻面看意思，"再学一遍 / 记住了"调整掌握程度，掌握到 5 级即毕业
 - 学习统计：总词条数、已掌握数、平均掌握度，以及掌握程度/类型/标签分布
 - 例句字段：编辑页可填例句，复习翻面时显示
@@ -36,15 +33,16 @@ lib/
 ├── sync/                  云同步接口（预留，V1 空实现）
 ├── providers/             状态管理 / 业务逻辑
 ├── pages/                 页面（首页、编辑、详情、复习、统计、浏览器、设置）
-├── data/                  数据层（数据库、仓库、设置服务、翻译服务）
 └── widgets/               通用组件
 ```
 
-## 后续扩展预留
+## 数据与扩展
 
-数据模型已预留 `example`（例句）、`mastery`（掌握程度）、`createdAt/updatedAt` 字段，
-云同步通过 `data/repository.dart` 抽象接口 + `sync/sync_service.dart` 预留。
-未来加复习卡片、学习统计、云同步时无需改动页面层。
+搜索和标签筛选基于已加载的全量词条在内存中完成；增删改成功后直接更新本地状态，
+避免重复查询整张表。数据库为更新时间、单词和标签字段建立了索引。
+
+数据模型包含 `example`（例句）、`mastery`（掌握程度）、`createdAt/updatedAt` 字段。
+云同步通过 `data/repository.dart` 抽象接口 + `sync/sync_service.dart` 预留，当前未启用。
 
 ## 本地运行
 
@@ -52,6 +50,16 @@ lib/
 flutter pub get
 flutter run
 ```
+
+## 质量检查
+
+```bash
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+```
+
+GitHub Actions 在打包 APK 前会自动执行以上检查；检查失败时不会继续构建。
 
 ## 下载安卓 APK（无需在本机装 Flutter）
 

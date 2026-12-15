@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
 
-/// 复习卡片页：一次显示一张，点卡片翻面看意思。
-/// 底部两个按钮调整掌握程度：
-/// - 「再学一遍」降低掌握度，该词会留在队首继续复习；
-/// - 「记住了」提高掌握度，到 5 级后移出复习队列，自动进入下一个。
-/// 始终展示「最该复习」的词（掌握度最低），不依赖翻页索引，
-/// 因此不会出现越界或跳词。
+/// 复习卡片页。每轮队列独立维护，即使掌握度为 0，点击「再学一遍」
+/// 也会把当前词移到队尾，避免反复停留在同一个词上。
 class ReviewPage extends StatefulWidget {
   const ReviewPage({super.key});
 
@@ -17,15 +14,67 @@ class ReviewPage extends StatefulWidget {
 
 class _ReviewPageState extends State<ReviewPage> {
   bool _showAnswer = false;
+  bool _saving = false;
+  List<int>? _queueIds;
+
+  List<int> _pendingIds(WordProvider vm) {
+    final pending = vm.allEntries.where((entry) => entry.mastery < 5).toList()
+      ..sort((a, b) {
+        final byMastery = a.mastery.compareTo(b.mastery);
+        return byMastery != 0 ? byMastery : b.updatedAt.compareTo(a.updatedAt);
+      });
+    return pending.map((entry) => entry.id!).toList();
+  }
+
+  List<WordEntry> _resolveQueue(WordProvider vm) {
+    final byId = {for (final entry in vm.allEntries) entry.id!: entry};
+    final queue = (_queueIds ?? _pendingIds(vm))
+        .where(byId.containsKey)
+        .map((id) => byId[id]!)
+        .where((entry) => entry.mastery < 5)
+        .toList();
+
+    // 词条可能在页面打开期间被新增或删除，过期队列回退到当前待复习列表。
+    if (queue.isEmpty && vm.allEntries.any((entry) => entry.mastery < 5)) {
+      return _pendingIds(vm).map((id) => byId[id]!).toList();
+    }
+    return queue;
+  }
+
+  Future<void> _grade(WordProvider vm, int id, int mastery) async {
+    if (_saving) return;
+    final queue = _resolveQueue(vm);
+    final nextIds = queue
+        .map((entry) => entry.id!)
+        .where((entryId) => entryId != id)
+        .toList();
+    if (mastery < 5) nextIds.add(id);
+
+    setState(() => _saving = true);
+    try {
+      await vm.updateMastery(id, mastery);
+      if (!mounted) return;
+      setState(() {
+        _queueIds = nextIds;
+        _showAnswer = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('更新失败，请重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<WordProvider>();
     final all = vm.allEntries;
-    // 待复习队列：掌握程度 < 5 的词条，按掌握程度从低到高
-    final queue = all.where((e) => e.mastery < 5).toList()
-      ..sort((a, b) => a.mastery.compareTo(b.mastery));
-    final mastered = all.length - queue.length;
+    final queue = _resolveQueue(vm);
+    final mastered = all.where((entry) => entry.mastery >= 5).length;
     final overallProgress = all.isEmpty ? 0.0 : mastered / all.length;
 
     if (queue.isEmpty) {
@@ -35,12 +84,20 @@ class _ReviewPageState extends State<ReviewPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.check_circle_outline, size: 72,
-                  color: Theme.of(context).colorScheme.primary),
+              Icon(
+                all.isEmpty
+                    ? Icons.menu_book_outlined
+                    : Icons.check_circle_outline,
+                size: 72,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(height: 16),
-              const Text('全部掌握啦！', style: TextStyle(fontSize: 20)),
+              Text(
+                all.isEmpty ? '词本还是空的' : '全部掌握啦！',
+                style: const TextStyle(fontSize: 20),
+              ),
               const SizedBox(height: 8),
-              const Text('没有待复习的词条'),
+              Text(all.isEmpty ? '先添加一些词条再来复习' : '没有待复习的词条'),
             ],
           ),
         ),
@@ -48,17 +105,20 @@ class _ReviewPageState extends State<ReviewPage> {
     }
 
     final current = queue.first;
-    final known = current.mastery >= 3;
+    final currentId = current.id!;
+    final currentMastery = current.mastery;
+    final known = currentMastery >= 3;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('复习卡片'),
         actions: [
           Center(
-            child: Text('待复习 ${queue.length}',
-                style: const TextStyle(fontSize: 14)),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text('待复习 ${queue.length}'),
+            ),
           ),
-          const SizedBox(width: 16),
         ],
       ),
       body: Padding(
@@ -71,50 +131,50 @@ class _ReviewPageState extends State<ReviewPage> {
               borderRadius: BorderRadius.circular(3),
             ),
             const SizedBox(height: 6),
-            Text('已掌握 $mastered / ${all.length}',
-                style: Theme.of(context).textTheme.bodySmall),
+            Text('已掌握 $mastered / ${all.length}'),
             const SizedBox(height: 24),
             Expanded(
               child: GestureDetector(
-                onTap: () => setState(() => _showAnswer = !_showAnswer),
+                onTap: _saving
+                    ? null
+                    : () => setState(() => _showAnswer = !_showAnswer),
                 child: Card(
                   elevation: 3,
+                  clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          current.word,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        if (_showAnswer) ...[
+                          const Divider(),
+                          const SizedBox(height: 12),
                           Text(
-                            current.word,
-                            style: Theme.of(context).textTheme.headlineMedium,
+                            current.meaning,
+                            style: Theme.of(context).textTheme.titleMedium,
                             textAlign: TextAlign.center,
                           ),
-                          const SizedBox(height: 16),
-                          if (_showAnswer) ...[
-                            const Divider(),
-                            const SizedBox(height: 12),
+                          if (current.example.isNotEmpty) ...[
+                            const SizedBox(height: 16),
                             Text(
-                              current.meaning,
-                              style: Theme.of(context).textTheme.titleMedium,
+                              current.example,
+                              style: Theme.of(context).textTheme.bodySmall,
                               textAlign: TextAlign.center,
                             ),
-                            if (current.example.isNotEmpty) ...[
-                              const SizedBox(height: 16),
-                              Text(
-                                current.example,
-                                style: Theme.of(context).textTheme.bodySmall,
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ] else
-                            const Text('点卡片看意思',
-                                style: TextStyle(color: Colors.grey)),
-                        ],
-                      ),
+                          ],
+                        ] else
+                          const Text('点卡片看意思',
+                              style: TextStyle(color: Colors.grey)),
+                      ],
                     ),
                   ),
                 ),
@@ -125,11 +185,13 @@ class _ReviewPageState extends State<ReviewPage> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final next = (current.mastery - 1).clamp(0, 5);
-                      await vm.updateMastery(current.id!, next);
-                      setState(() => _showAnswer = false);
-                    },
+                    onPressed: _saving
+                        ? null
+                        : () => _grade(
+                              vm,
+                              currentId,
+                              (currentMastery - 1).clamp(0, 5),
+                            ),
                     icon: const Icon(Icons.replay),
                     label: const Text('再学一遍'),
                   ),
@@ -137,11 +199,13 @@ class _ReviewPageState extends State<ReviewPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: () async {
-                      final next = (current.mastery + 1).clamp(0, 5);
-                      await vm.updateMastery(current.id!, next);
-                      setState(() => _showAnswer = false);
-                    },
+                    onPressed: _saving
+                        ? null
+                        : () => _grade(
+                              vm,
+                              currentId,
+                              (currentMastery + 1).clamp(0, 5),
+                            ),
                     icon: const Icon(Icons.check),
                     label: Text(known ? '已掌握' : '记住了'),
                   ),
