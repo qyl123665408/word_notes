@@ -63,12 +63,28 @@ GitHub Actions 在打包 APK 前会自动执行以上检查；检查失败时不
 
 ## 下载安卓 APK（无需在本机装 Flutter）
 
-已配置 GitHub Actions 云端自动打包：每次推送到 `main` 分支都会自动构建 APK。
+已配置 GitHub Actions 云端自动打包：每次推送到 `main` 分支都会构建测试 APK，并上传为保留 90 天的 Artifact。
 
-1. 打开仓库页面 → 顶部 **Actions** 标签
-2. 左侧选 **构建安卓 APK** → 点开最新一次运行记录
-3. 拉到页面底部 **Artifacts** 区域 → 下载 `word-notes-apk`（压缩包）
-4. 解压得到 `app-release.apk`，传到安卓手机点击安装
+### 正式版本发布
+
+1. 更新 `pubspec.yaml` 中的版本号，例如 `1.0.1+2`。
+2. 提交代码并推送版本标签，例如：
+
+   ```bash
+   git tag v1.0.1
+   git push origin v1.0.1
+   ```
+
+3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、构建 APK，并自动创建 GitHub Release。
+4. 打开仓库 **Releases** 页面，下载对应版本的 `word-notes-v1.0.1.apk`。
+
+Release 附件默认持续保留，直到手动删除。私有仓库的 Release 需要登录 GitHub 后才能下载。
+
+### 测试构建
+
+1. 打开仓库页面 → 顶部 **Actions** 标签。
+2. 左侧选 **构建安卓 APK** → 点开最新一次运行记录。
+3. 在页面底部 **Artifacts** 区域下载 `word-notes-apk`（压缩包），解压得到 `app-release.apk`。
 
 > 手机首次安装需开启「允许安装未知来源应用」。
-> 也可以手动触发：Actions → 构建安卓 APK → Run workflow。
+> 也可以手动触发测试构建：Actions → 构建安卓 APK → Run workflow。
