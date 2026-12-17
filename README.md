@@ -76,7 +76,7 @@ GitHub Actions 在打包 APK 前会自动执行以上检查；检查失败时不
    ```
 
 3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、构建 APK，并自动创建 GitHub Release。
-4. 打开仓库 **Releases** 页面，下载对应版本的 `word-notes-v1.0.1.apk`。
+4. 打开仓库 **Releases** 页面，下载对应版本的 `app-release.apk`。
 
 Release 附件默认持续保留，直到手动删除。私有仓库的 Release 需要登录 GitHub 后才能下载。
 
