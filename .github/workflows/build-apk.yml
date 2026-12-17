@@ -38,6 +38,12 @@ jobs:
           flutter create --platforms=android .
           flutter pub get
 
+      - name: 移除 Flutter 自动生成的示例测试
+        run: |
+          if [ -f test/widget_test.dart ] && grep -q "MyApp" test/widget_test.dart; then
+            rm test/widget_test.dart
+          fi
+
       - name: 静态分析
         run: flutter analyze
 
