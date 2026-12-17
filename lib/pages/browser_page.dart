@@ -19,6 +19,7 @@ class _BrowserPageState extends State<BrowserPage> {
   late final WebViewController _controller;
   final _urlCtrl = TextEditingController(text: 'https://');
   bool _loading = false;
+  bool _translating = false;
   String _selectedText = '';
   String _pendingFill = ''; // 打开 DeepSeek 网页后要尝试自动填入的词
   static const _homeUrl = 'https://www.bing.com';
@@ -29,14 +30,26 @@ class _BrowserPageState extends State<BrowserPage> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
+        onPageStarted: (_) => _setLoading(true),
         onPageFinished: (url) {
+          _setLoading(false);
           _injectSelectionCapture();
           _tryFillDeepSeek(url);
+        },
+        onWebResourceError: (error) {
+          if (!(error.isForMainFrame ?? true)) return;
+          _setLoading(false);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('网页加载失败，请检查网络或网址')),
+            );
+          }
         },
       ))
       ..addJavaScriptChannel(
         'WordPicker',
         onMessageReceived: (message) {
+          if (!mounted) return;
           final text = message.message.trim();
           if (text.isNotEmpty) {
             setState(() => _selectedText = text);
@@ -106,23 +119,30 @@ class _BrowserPageState extends State<BrowserPage> {
     }
   }
 
-  Future<void> _go() async {
-    var url = _urlCtrl.text.trim();
-    if (url.isEmpty) return;
-    if (!url.startsWith('http')) url = 'https://$url';
-    FocusScope.of(context).unfocus();
-    setState(() => _loading = true);
+  void _setLoading(bool value) {
+    if (!mounted || _loading == value) return;
+    setState(() => _loading = value);
+  }
+
+  Future<void> _loadUrl(String url) async {
     try {
       await _controller.loadRequest(Uri.parse(url));
     } catch (_) {
+      _setLoading(false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('网址打不开，检查一下地址是否正确')),
         );
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _go() async {
+    var url = _urlCtrl.text.trim();
+    if (url.isEmpty) return;
+    if (!url.startsWith('http')) url = 'https://$url';
+    FocusScope.of(context).unfocus();
+    await _loadUrl(url);
   }
 
   void _clearSelection() => setState(() => _selectedText = '');
@@ -140,50 +160,63 @@ class _BrowserPageState extends State<BrowserPage> {
 
   Future<void> _translate() async {
     final text = _selectedText;
-    if (text.isEmpty) return;
-    final mode = await SettingsService.getMode();
-
-    if (mode == 'web') {
-      // 免费网页版：打开 DeepSeek 官网，尝试自动填入选中的词
-      _clearSelection();
-      _pendingFill = text;
-      _urlCtrl.text = TranslationService.webUrl;
-      setState(() => _loading = true);
-      await _controller.loadRequest(Uri.parse(TranslationService.webUrl));
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
-
-    // API 方式：调用接口，弹窗显示结果
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
+    if (text.isEmpty || _translating) return;
+    setState(() => _translating = true);
     try {
-      final result = await TranslationService.translate(text);
-      if (mounted) Navigator.pop(context); // 关闭转圈
+      final mode = await SettingsService.getMode();
       if (!mounted) return;
-      showDialog(
+
+      if (mode == 'web') {
+        // 免费网页版：打开 DeepSeek 官网，尝试自动填入选中的词
+        _clearSelection();
+        _pendingFill = text;
+        _urlCtrl.text = TranslationService.webUrl;
+        await _loadUrl(TranslationService.webUrl);
+        return;
+      }
+
+      // API 方式：调用接口，弹窗显示结果
+      showDialog<void>(
         context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('翻译结果'),
-          content: SingleChildScrollView(child: Text(result)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('关闭'),
-            ),
-          ],
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
         ),
       );
-    } catch (e) {
-      if (mounted) Navigator.pop(context); // 关闭转圈
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      try {
+        final result = await TranslationService.translate(text);
+        if (!mounted) return;
+        Navigator.pop(context); // 关闭转圈
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('翻译结果'),
+            content: SingleChildScrollView(child: Text(result)),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        Navigator.pop(context); // 关闭转圈
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('翻译失败，请重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _translating = false);
     }
   }
 
@@ -257,15 +290,15 @@ class _BrowserPageState extends State<BrowserPage> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _translate,
+                          onPressed: _translating ? null : _translate,
                           icon: const Icon(Icons.translate),
-                          label: const Text('翻译'),
+                          label: Text(_translating ? '翻译中…' : '翻译'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: _saveAsEntry,
+                          onPressed: _translating ? null : _saveAsEntry,
                           icon: const Icon(Icons.add),
                           label: const Text('存为词条'),
                         ),

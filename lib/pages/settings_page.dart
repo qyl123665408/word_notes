@@ -14,6 +14,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _mode = 'web';
   bool _obscure = true;
   bool _saving = false;
+  bool _loading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -22,26 +24,46 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _load() async {
-    final key = await SettingsService.getApiKey();
-    final mode = await SettingsService.getMode();
-    if (mounted) {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final key = await SettingsService.getApiKey();
+      final mode = await SettingsService.getMode();
+      if (!mounted) return;
       setState(() {
         _keyCtrl.text = key;
         _mode = mode;
       });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadError = '设置加载失败，请重试');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _save() async {
+    if (_saving || _loading || _loadError != null) return;
     setState(() => _saving = true);
-    await SettingsService.setApiKey(_keyCtrl.text);
-    await SettingsService.setMode(_mode);
-    if (mounted) {
-      setState(() => _saving = false);
+    try {
+      await SettingsService.setApiKey(_keyCtrl.text);
+      await SettingsService.setMode(_mode);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('设置已保存')),
       );
       Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('设置保存失败，请重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -58,19 +80,33 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_loading) const LinearProgressIndicator(),
+          if (_loadError != null)
+            MaterialBanner(
+              content: Text(_loadError!),
+              leading: const Icon(Icons.error_outline),
+              actions: [
+                TextButton(
+                  onPressed: _loading ? null : _load,
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
           Text('默认翻译方式', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           RadioListTile<String>(
             value: 'web',
             groupValue: _mode,
-            onChanged: (v) => setState(() => _mode = v ?? 'web'),
+            onChanged:
+                _loading ? null : (v) => setState(() => _mode = v ?? 'web'),
             title: const Text('DeepSeek 网页版（免费）'),
             subtitle: const Text('打开官网网页，自己贴词翻译，不花钱'),
           ),
           RadioListTile<String>(
             value: 'api',
             groupValue: _mode,
-            onChanged: (v) => setState(() => _mode = v ?? 'web'),
+            onChanged:
+                _loading ? null : (v) => setState(() => _mode = v ?? 'web'),
             title: const Text('DeepSeek API（自动）'),
             subtitle: const Text('填好密钥后一键翻译，按用量付费（很便宜）'),
           ),
@@ -80,6 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 8),
           TextField(
             controller: _keyCtrl,
+            readOnly: _loading,
             obscureText: _obscure,
             decoration: InputDecoration(
               hintText: 'sk-xxxxxxxxxxxxxxxx',
@@ -114,7 +151,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || _loading || _loadError != null ? null : _save,
             child: Text(_saving ? '保存中…' : '保存设置'),
           ),
         ],

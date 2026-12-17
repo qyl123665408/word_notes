@@ -11,6 +11,8 @@ class ReviewRepository implements WordRepository {
 
   ReviewRepository(this.entries);
 
+  int updateCalls = 0;
+
   @override
   Future<List<WordEntry>> queryAll({String keyword = '', tag = ''}) async =>
       List.of(entries);
@@ -23,6 +25,7 @@ class ReviewRepository implements WordRepository {
 
   @override
   Future<int> update(WordEntry entry) async {
+    updateCalls++;
     final index = entries.indexWhere((item) => item.id == entry.id);
     entries[index] = entry;
     return 1;
@@ -68,6 +71,7 @@ void main() {
     expect(find.text('alpha'), findsOneWidget);
     expect(find.text('beta'), findsNothing);
     expect(repo.entries.firstWhere((entry) => entry.id == 1).mastery, 0);
+    expect(repo.updateCalls, 0);
 
     await tester.tap(find.text('alpha'));
     await tester.pumpAndSettle();

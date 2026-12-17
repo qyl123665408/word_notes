@@ -39,16 +39,7 @@ class TranslationService {
         .timeout(const Duration(seconds: 30));
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final choices = data['choices'] as List<dynamic>;
-      if (choices.isEmpty) throw const FormatException('翻译服务返回了空结果');
-      final choice = choices.first as Map<String, dynamic>;
-      final message = choice['message'] as Map<String, dynamic>;
-      final content = message['content'] as String?;
-      if (content == null || content.trim().isEmpty) {
-        throw const FormatException('翻译服务返回了空结果');
-      }
-      return content.trim();
+      return parseTranslationResponse(response.body);
     } else {
       // 常见错误给友好提示
       if (response.statusCode == 401) {
@@ -60,5 +51,26 @@ class TranslationService {
       }
       throw Exception('翻译失败（${response.statusCode}），请稍后再试');
     }
+  }
+}
+
+/// 解析 API 响应并将格式异常统一为可展示的提示。
+String parseTranslationResponse(String body) {
+  try {
+    final data = jsonDecode(body);
+    if (data is! Map<String, dynamic>) throw const FormatException();
+    final choices = data['choices'];
+    if (choices is! List || choices.isEmpty) throw const FormatException();
+    final choice = choices.first;
+    if (choice is! Map<String, dynamic>) throw const FormatException();
+    final message = choice['message'];
+    if (message is! Map<String, dynamic>) throw const FormatException();
+    final content = message['content'];
+    if (content is! String || content.trim().isEmpty) {
+      throw const FormatException();
+    }
+    return content.trim();
+  } catch (_) {
+    throw const FormatException('翻译服务返回格式异常，请稍后重试');
   }
 }

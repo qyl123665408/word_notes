@@ -6,13 +6,20 @@ class DatabaseHelper {
   DatabaseHelper._();
   static final DatabaseHelper instance = DatabaseHelper._();
   static Database? _db;
+  static Future<Database>? _opening;
 
   static const _table = 'words';
   static const _version = 2;
 
-  Future<Database> get database async {
-    _db ??= await _open();
-    return _db!;
+  Future<Database> get database {
+    final db = _db;
+    if (db != null) return Future.value(db);
+    return _opening ??= _open().then((opened) {
+      _db = opened;
+      return opened;
+    }).whenComplete(() {
+      _opening = null;
+    });
   }
 
   Future<Database> _open() async {

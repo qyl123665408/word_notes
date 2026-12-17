@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:word_notes/data/repository.dart';
 import 'package:word_notes/models/word_entry.dart';
@@ -35,6 +37,8 @@ class FakeWordRepository implements WordRepository {
   int nextId = 10;
   bool failNextInsert = false;
   bool failNextLoad = false;
+  int updateResult = 1;
+  Completer<List<WordEntry>>? pendingQuery;
 
   @override
   Future<List<WordEntry>> queryAll({String keyword = '', tag = ''}) async {
@@ -42,6 +46,11 @@ class FakeWordRepository implements WordRepository {
     if (failNextLoad) {
       failNextLoad = false;
       throw StateError('database unavailable');
+    }
+    final pending = pendingQuery;
+    if (pending != null) {
+      pendingQuery = null;
+      return pending.future;
     }
     return List.of(items);
   }
@@ -71,8 +80,9 @@ class FakeWordRepository implements WordRepository {
   @override
   Future<int> update(WordEntry entry) async {
     updateCalls++;
+    if (updateResult == 0) return 0;
     items = items.map((item) => item.id == entry.id ? entry : item).toList();
-    return 1;
+    return updateResult;
   }
 
   @override
@@ -170,6 +180,49 @@ void main() {
       await expectLater(vm.updateMastery(99, 1), throwsStateError);
     });
 
+    test('掌握程度未变化时不写库、不刷新时间戳', () async {
+      final repo = FakeWordRepository([makeEntry(id: 1)]);
+      final vm = WordProvider(repo);
+      await vm.load();
+      final before = vm.entries.single;
+
+      await vm.updateMastery(1, 0);
+
+      expect(repo.updateCalls, 0);
+      expect(vm.entries.single, same(before));
+      expect(vm.entries.single.updatedAt, '2026-12-14T00:00:00.000');
+    });
+
+    test('更新影响行数为 0 时报告失败且不修改内存', () async {
+      final repo = FakeWordRepository([makeEntry(id: 1)])..updateResult = 0;
+      final vm = WordProvider(repo);
+      await vm.load();
+
+      await expectLater(
+        vm.updateEntry(makeEntry(id: 1, meaning: '新含义')),
+        throwsStateError,
+      );
+
+      expect(vm.entries.single.meaning, '大语言模型');
+      expect(vm.error, isNotNull);
+    });
+
+    test('加载中的旧快照不会覆盖期间完成的更新', () async {
+      final repo = FakeWordRepository([makeEntry(id: 1)]);
+      final vm = WordProvider(repo);
+      await vm.load();
+      final pending = Completer<List<WordEntry>>();
+      repo.pendingQuery = pending;
+
+      final reload = vm.load();
+      await vm.updateMastery(1, 3);
+      pending.complete([makeEntry(id: 1)]);
+      await reload;
+
+      expect(vm.entries.single.mastery, 3);
+      expect(vm.loading, isFalse);
+    });
+
     test('删除后列表和标签同步更新', () async {
       final repo = FakeWordRepository([makeEntry(id: 1, tag: '临时')]);
       final vm = WordProvider(repo);
@@ -193,6 +246,19 @@ void main() {
       expect(vm.error, isNotNull);
       vm.clearError();
       expect(vm.error, isNull);
+    });
+
+    test('刷新失败时保留已有词条并提供错误状态', () async {
+      final repo = FakeWordRepository([makeEntry(id: 1)]);
+      final vm = WordProvider(repo);
+      await vm.load();
+      repo.failNextLoad = true;
+
+      await vm.load();
+
+      expect(vm.entries.single.id, 1);
+      expect(vm.error, isNotNull);
+      expect(vm.loading, isFalse);
     });
 
     test('写库失败不会修改内存列表', () async {

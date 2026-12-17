@@ -19,10 +19,13 @@ class SettingsService {
   /// 默认翻译方式：'api'（自动）或 'web'（打开网页版），默认 web
   static Future<String> getMode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyMode) ?? 'web';
+    return prefs.getString(_keyMode) == 'api' ? 'api' : 'web';
   }
 
   static Future<void> setMode(String mode) async {
+    if (mode != 'api' && mode != 'web') {
+      throw ArgumentError.value(mode, 'mode', '必须是 api 或 web');
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyMode, mode);
   }

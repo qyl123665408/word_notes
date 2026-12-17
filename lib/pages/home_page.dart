@@ -68,7 +68,7 @@ class _HomePageState extends State<HomePage> {
             child: SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: hasEntries
+                onPressed: hasEntries && !vm.loading
                     ? () => Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const ReviewPage()),
@@ -106,28 +106,33 @@ class _HomePageState extends State<HomePage> {
           ),
           SizedBox(
             height: 44,
-            child: ListView(
+            child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                FilterChip(
-                  label: const Text('全部'),
-                  selected: vm.selectedTag == null,
-                  onSelected: (_) => vm.filterTag(null),
-                ),
-                const SizedBox(width: 8),
-                for (final tag in vm.tags)
-                  Padding(
+              itemCount: vm.tags.length + 1,
+              itemBuilder: (_, index) {
+                if (index == 0) {
+                  return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FilterChip(
-                      label: Text(tag),
-                      selected: vm.selectedTag == tag,
-                      onSelected: (_) => vm.filterTag(
-                        vm.selectedTag == tag ? null : tag,
-                      ),
+                      label: const Text('全部'),
+                      selected: vm.selectedTag == null,
+                      onSelected: (_) => vm.filterTag(null),
+                    ),
+                  );
+                }
+                final tag = vm.tags[index - 1];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(tag),
+                    selected: vm.selectedTag == tag,
+                    onSelected: (_) => vm.filterTag(
+                      vm.selectedTag == tag ? null : tag,
                     ),
                   ),
-              ],
+                );
+              },
             ),
           ),
           if (vm.error != null)
@@ -185,10 +190,12 @@ class _HomePageState extends State<HomePage> {
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: '添加词条',
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const EditPage()),
-        ),
+        onPressed: vm.loading
+            ? null
+            : () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const EditPage()),
+                ),
         child: const Icon(Icons.add),
       ),
     );

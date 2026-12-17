@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
 import '../models/word_entry.dart';
 import '../data/repository.dart';
@@ -18,9 +20,10 @@ class WordProvider extends ChangeNotifier {
   String? _error;
   bool _disposed = false;
   int _loadVersion = 0;
+  int _dataVersion = 0;
 
-  List<WordEntry> get allEntries => List.unmodifiable(_allEntries);
-  List<String> get tags => List.unmodifiable(_tags);
+  List<WordEntry> get allEntries => UnmodifiableListView(_allEntries);
+  List<String> get tags => UnmodifiableListView(_tags);
   String get keyword => _keyword;
   String? get selectedTag => _selectedTag;
   bool get loading => _loading;
@@ -45,10 +48,13 @@ class WordProvider extends ChangeNotifier {
 
   Future<void> load() async {
     final version = ++_loadVersion;
+    final dataVersion = _dataVersion;
     _setLoading(true);
     try {
       final entries = await _repo.queryAll();
       if (_disposed || version != _loadVersion) return;
+      // 查询期间发生的增删改已经写入本地状态，旧快照不能覆盖它们。
+      if (dataVersion != _dataVersion) return;
       _allEntries = List.of(entries);
       _refreshTags();
       _error = null;
@@ -80,6 +86,7 @@ class WordProvider extends ChangeNotifier {
       final id = await _repo.insert(entry);
       final saved = entry.copyWith(id: id);
       _allEntries = [saved, ..._allEntries];
+      _dataVersion++;
       _refreshTags();
       _error = null;
       _notifySafely();
@@ -93,8 +100,10 @@ class WordProvider extends ChangeNotifier {
     final id = entry.id;
     if (id == null) throw ArgumentError('编辑词条时必须提供 id');
     try {
-      await _repo.update(entry);
+      final affected = await _repo.update(entry);
+      if (affected == 0) throw StateError('词条不存在：$id');
       _replaceLocal(entry);
+      _dataVersion++;
       _error = null;
       _notifySafely();
     } catch (error) {
@@ -107,6 +116,7 @@ class WordProvider extends ChangeNotifier {
     try {
       await _repo.delete(id);
       _allEntries = _allEntries.where((entry) => entry.id != id).toList();
+      _dataVersion++;
       _refreshTags();
       _error = null;
       _notifySafely();
@@ -123,11 +133,14 @@ class WordProvider extends ChangeNotifier {
     }
     final index = _allEntries.indexWhere((entry) => entry.id == id);
     if (index == -1) throw StateError('词条不存在：$id');
+    if (_allEntries[index].mastery == mastery) return;
 
     try {
       final updated = _allEntries[index].copyWith(mastery: mastery);
-      await _repo.update(updated);
+      final affected = await _repo.update(updated);
+      if (affected == 0) throw StateError('词条不存在：$id');
       _replaceLocal(updated);
+      _dataVersion++;
       _notifySafely();
     } catch (error) {
       _setError('更新掌握程度失败，请重试');
