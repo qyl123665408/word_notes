@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
+import '../widgets/word_card.dart';
 
 /// 复习卡片页。每轮队列独立维护，即使掌握度为 0，点击「再学一遍」
 /// 也会把当前词移到队尾，避免反复停留在同一个词上。
@@ -76,28 +77,46 @@ class _ReviewPageState extends State<ReviewPage> {
     final queue = _resolveQueue(vm);
     final mastered = all.where((entry) => entry.mastery >= 5).length;
     final overallProgress = all.isEmpty ? 0.0 : mastered / all.length;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     if (queue.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('复习卡片')),
-        body: Center(
+        body: Padding(
+          padding: const EdgeInsets.all(32),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                all.isEmpty
-                    ? Icons.menu_book_outlined
-                    : Icons.check_circle_outline,
-                size: 72,
-                color: Theme.of(context).colorScheme.primary,
+              Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(32),
+                ),
+                child: Icon(
+                  all.isEmpty
+                      ? Icons.menu_book_outlined
+                      : Icons.check_circle_outline,
+                  size: 48,
+                  color: colors.onPrimaryContainer,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               Text(
                 all.isEmpty ? '词本还是空的' : '全部掌握啦！',
-                style: const TextStyle(fontSize: 20),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
-              Text(all.isEmpty ? '先添加一些词条再来复习' : '没有待复习的词条'),
+              Text(
+                all.isEmpty ? '先添加一些词条再来复习' : '没有待复习的词条',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ),
@@ -113,74 +132,171 @@ class _ReviewPageState extends State<ReviewPage> {
       appBar: AppBar(
         title: const Text('复习卡片'),
         actions: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Text('待复习 ${queue.length}'),
+          Container(
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '待复习 ${queue.length}',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
         child: Column(
           children: [
-            LinearProgressIndicator(
-              value: overallProgress,
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(3),
+            Row(
+              children: [
+                Text(
+                  '整体掌握进度',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '$mastered / ${all.length}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text('已掌握 $mastered / ${all.length}'),
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: overallProgress,
+                minHeight: 6,
+                backgroundColor: colors.surfaceContainerHighest,
+              ),
+            ),
+            const SizedBox(height: 20),
             Expanded(
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: _saving
                     ? null
                     : () => setState(() => _showAnswer = !_showAnswer),
-                child: Card(
-                  elevation: 3,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                current.type.isEmpty ? '词条' : current.type,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSecondaryContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            MasteryIndicator(mastery: current.mastery),
+                          ],
+                        ),
+                        const SizedBox(height: 36),
                         Text(
                           current.word,
-                          style: Theme.of(context).textTheme.headlineMedium,
                           textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        if (_showAnswer) ...[
-                          const Divider(),
-                          const SizedBox(height: 12),
-                          Text(
-                            current.meaning,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            textAlign: TextAlign.center,
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            height: 1.2,
                           ),
-                          if (current.example.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              current.example,
-                              style: Theme.of(context).textTheme.bodySmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ] else
-                          const Text('点卡片看意思',
-                              style: TextStyle(color: Colors.grey)),
+                        ),
+                        const SizedBox(height: 28),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: _showAnswer
+                              ? Column(
+                                  key: const ValueKey('answer'),
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Text(
+                                      current.meaning,
+                                      textAlign: TextAlign.center,
+                                      style:
+                                          theme.textTheme.titleLarge?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    if (current.example.isNotEmpty) ...[
+                                      const SizedBox(height: 18),
+                                      Text(
+                                        current.example,
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                          height: 1.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                )
+                              : Row(
+                                  key: const ValueKey('hint'),
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.touch_app_outlined,
+                                      size: 18,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '点卡片看意思',
+                                      style:
+                                          theme.textTheme.bodyMedium?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -192,7 +308,7 @@ class _ReviewPageState extends State<ReviewPage> {
                               currentId,
                               (currentMastery - 1).clamp(0, 5),
                             ),
-                    icon: const Icon(Icons.replay),
+                    icon: const Icon(Icons.replay_rounded),
                     label: const Text('再学一遍'),
                   ),
                 ),
@@ -206,7 +322,7 @@ class _ReviewPageState extends State<ReviewPage> {
                               currentId,
                               (currentMastery + 1).clamp(0, 5),
                             ),
-                    icon: const Icon(Icons.check),
+                    icon: const Icon(Icons.check_rounded),
                     label: Text(known ? '已掌握' : '记住了'),
                   ),
                 ),
