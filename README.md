@@ -5,7 +5,7 @@
 ## 当前状态
 
 - 正式版本：`v1.0.3`（`1.0.3+4`）
-- 开发候选：`1.1.0+5`，代码完成并通过本地质量检查，**尚未发布、尚未平板测试、尚未提交 GitHub**
+- 开发候选：`1.1.0+5`，已提交并推送 `main`（`0c4477f`），CI 构建成功，**尚未发布、尚未平板测试**
 - 完整计划与交接清单：仓库根目录 `新版功能实施计划.md`
 - 根目录说明：`项目完成说明.md`
 
@@ -81,9 +81,9 @@ flutter analyze
 flutter test
 ```
 
-当前结果：格式检查 37 个文件 0 个需修改，`flutter analyze` 无问题，`flutter test` 40 项全部通过。
+当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和 Release APK 打包均通过。候选 APK 为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34。
 
-注意：本仓库默认不提交 `android/` 原生工程。CI 会在打包前执行 `flutter create --platforms=android .` 自动生成。若需本地构建 APK，请先准备 Java 17，再生成 Android 工程；本机 JDK 25 与 Flutter 3.24.5 的 Gradle 环境可能不兼容。
+注意：本仓库默认不提交 `android/` 原生工程。CI 会在打包前执行 `flutter create --platforms=android .` 自动生成。若需本地构建 APK，请先准备 Java 17，再生成 Android 工程；本机 JDK 25 与 Flutter 3.24.5 的 Gradle 环境可能不兼容。`flutter_tts` 固定为 `3.8.5`，以兼容 Flutter 3.24.5 的 Kotlin 1.8 工具链。
 
 ## 下载安卓 APK
 
@@ -120,3 +120,5 @@ Release 附件默认持续保留，直到手动删除。仓库已设为公开，
 
 > 手机首次安装需开启「允许安装未知来源应用」。
 > 也可以手动触发测试构建：Actions → 构建安卓 APK → Run workflow。
+
+当前 v1.1.0 候选构建：<https://github.com/qyl123665408/word_notes/actions/runs/50229639898>。产物 `word-notes-apk` 中的 `app-release.apk` 已校验：23,382,614 字节，SHA-256 `e952d643bcee5b05bacfdb22a3ffc47beb5952f1d9803395b5c4aad18e44e9da`，签名证书与 v1.0.3 固定密钥一致。
