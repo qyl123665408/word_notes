@@ -77,14 +77,14 @@ jobs:
           gradle = android / "app" / "build.gradle"
           text = gradle.read_text(encoding="utf-8")
           if "def keystoreProperties = new Properties()" not in text:
-              text = (
+              properties = (
                   "def keystoreProperties = new Properties()\n"
                   "def keystorePropertiesFile = rootProject.file('key.properties')\n"
                   "if (keystorePropertiesFile.exists()) {\n"
                   "    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }\n"
                   "}\n\n"
-                  + text
               )
+              text = text.replace("\nandroid {", "\n" + properties + "android {", 1)
           if "signingConfigs {" not in text:
               text = text.replace(
                   "    buildTypes {",
