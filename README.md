@@ -5,7 +5,7 @@
 ## 当前状态
 
 - 正式版本：`v1.0.3`（`1.0.3+4`）
-- 开发候选：`1.1.0+5`，已提交并推送 `main`（代码提交 `0c4477f`），CI 构建成功并已安装到平板完成冒烟测试，**尚未正式发布**
+- 开发候选：`1.1.0+5`，已提交并推送 `main`（代码提交 `0c4477f`），CI 构建成功并已安装到平板完成冒烟测试、旧数据迁移和网页翻译验证；AI 真实密钥问答暂缓，**尚未正式发布**
 - 完整计划与交接清单：仓库根目录 `新版功能实施计划.md`
 - 根目录说明：`项目完成说明.md`
 
@@ -81,7 +81,7 @@ flutter analyze
 flutter test
 ```
 
-当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和 Release APK 打包均通过。候选 APK 为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34。候选包已覆盖安装到平板 `HA2CMD94` 并完成冒烟测试，测试数据已清理，日志无崩溃；旧数据迁移、AI 真实密钥问答和发音实际听感尚未验证。
+当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和 Release APK 打包均通过。候选 APK 为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34。候选包已覆盖安装到平板 `HA2CMD94` 并完成冒烟测试、官方 `v1.0.3` → `v1.1.0` 旧数据迁移验证、网页翻译跳转和 TTS 调用验证，测试数据已清理，日志无崩溃；AI 真实密钥问答按用户要求暂缓，发音实际听感待人工确认。
 
 注意：本仓库默认不提交 `android/` 原生工程。CI 会在打包前执行 `flutter create --platforms=android .` 自动生成。若需本地构建 APK，请先准备 Java 17，再生成 Android 工程；本机 JDK 25 与 Flutter 3.24.5 的 Gradle 环境可能不兼容。`flutter_tts` 固定为 `3.8.5`，以兼容 Flutter 3.24.5 的 Kotlin 1.8 工具链。
 
