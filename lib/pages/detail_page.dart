@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
 import 'edit_page.dart';
+import '../widgets/pronunciation_button.dart';
+import 'ai_chat_page.dart';
 
 class DetailPage extends StatelessWidget {
   final WordEntry entry;
@@ -50,6 +52,67 @@ class DetailPage extends StatelessWidget {
     }
   }
 
+  Future<void> _manageCards(BuildContext context, WordEntry current) async {
+    final vm = context.read<WordProvider>();
+    final selected =
+        vm.cardsForWord(current.id!).map((card) => card.id!).toSet();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('所属卡片'),
+          content: SizedBox(
+            width: 420,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final card in vm.cards)
+                  CheckboxListTile(
+                    value: selected.contains(card.id),
+                    title: Text(card.name),
+                    onChanged: (checked) => setDialogState(() {
+                      if (checked == true) {
+                        selected.add(card.id!);
+                      } else {
+                        selected.remove(card.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final before =
+          vm.cardsForWord(current.id!).map((card) => card.id!).toSet();
+      for (final cardId in before.difference(selected)) {
+        await vm.removeWordFromCard(cardId, current.id!);
+      }
+      for (final cardId in selected.difference(before)) {
+        await vm.addWordToCard(cardId, current.id!);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('卡片更新失败，请重试')),
+        );
+      }
+    }
+  }
+
   String _createdDate(WordEntry entry) {
     final date = DateTime.tryParse(entry.createdAt);
     if (date == null) return entry.createdAt;
@@ -66,10 +129,23 @@ class DetailPage extends StatelessWidget {
       ),
     );
     final id = current.id;
+    final memberships = context.select<WordProvider, List<String>>(
+      (vm) => vm.cardsForWord(current.id!).map((card) => card.name).toList(),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(current.word),
         actions: [
+          IconButton(
+            tooltip: '问 AI',
+            icon: const Icon(Icons.auto_awesome_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AiChatPage(word: current),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: '编辑',
             icon: const Icon(Icons.edit),
@@ -88,7 +164,17 @@ class DetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(current.word, style: Theme.of(context).textTheme.headlineMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  current.word,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
+              PronunciationButton(word: current.word),
+            ],
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -97,7 +183,29 @@ class DetailPage extends StatelessWidget {
               if (current.tag.isNotEmpty) Chip(label: Text(current.tag)),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          if (memberships.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final name in memberships)
+                  Chip(
+                    avatar: const Icon(Icons.style_rounded, size: 16),
+                    label: Text(name),
+                  ),
+              ],
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed:
+                  id == null ? null : () => _manageCards(context, current),
+              icon: const Icon(Icons.playlist_add_rounded),
+              label: const Text('管理所属卡片'),
+            ),
+          ),
+          const SizedBox(height: 12),
           Text('意思', style: Theme.of(context).textTheme.titleMedium),
           Text(current.meaning),
           if (current.note.isNotEmpty) ...[

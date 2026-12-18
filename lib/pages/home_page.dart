@@ -10,6 +10,8 @@ import 'review_page.dart';
 import 'stats_page.dart';
 import 'browser_page.dart';
 import 'settings_page.dart';
+import 'cards_page.dart';
+import 'ai_chat_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -68,6 +70,22 @@ class _HomePageState extends State<HomePage> {
         title: const Text('我的词本'),
         actions: [
           IconButton.filledTonal(
+            icon: const Icon(Icons.auto_awesome_outlined),
+            tooltip: 'AI 学习助手',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AiChatPage()),
+            ),
+          ),
+          IconButton.filledTonal(
+            icon: const Icon(Icons.style_rounded),
+            tooltip: '学习卡片',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CardsPage()),
+            ),
+          ),
+          IconButton.filledTonal(
             icon: const Icon(Icons.bar_chart_rounded),
             tooltip: '学习统计',
             onPressed: () => Navigator.push(
@@ -75,21 +93,40 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute(builder: (_) => const StatsPage()),
             ),
           ),
-          IconButton.filledTonal(
-            icon: const Icon(Icons.public_rounded),
-            tooltip: '网页取词',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BrowserPage()),
-            ),
-          ),
-          IconButton.filledTonal(
-            icon: const Icon(Icons.settings_rounded),
-            tooltip: '设置',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsPage()),
-            ),
+          PopupMenuButton<String>(
+            tooltip: '更多功能',
+            onSelected: (value) {
+              if (value == 'browser') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const BrowserPage()),
+                );
+              }
+              if (value == 'settings') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsPage()),
+                );
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'browser',
+                child: ListTile(
+                  leading: Icon(Icons.public_rounded),
+                  title: Text('网页取词'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'settings',
+                child: ListTile(
+                  leading: Icon(Icons.settings_rounded),
+                  title: Text('设置'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
           const SizedBox(width: 8),
         ],

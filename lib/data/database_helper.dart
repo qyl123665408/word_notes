@@ -1,15 +1,33 @@
-import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
-import '../models/word_entry.dart';
+import 'package:sqflite/sqflite.dart';
 
-class DatabaseHelper {
-  DatabaseHelper._();
+import '../models/study_card.dart';
+import '../models/word_entry.dart';
+import 'card_repository.dart';
+import 'repository.dart';
+
+class DatabaseHelper implements WordRepository, CardRepository {
+  DatabaseHelper._({String? path, bool inMemory = false})
+      : _path = path,
+        _inMemory = inMemory;
+
   static final DatabaseHelper instance = DatabaseHelper._();
-  static Database? _db;
-  static Future<Database>? _opening;
+
+  /// 测试可用独立文件或内存数据库，不触碰应用真实数据。
+  DatabaseHelper.forTesting({String? path, bool inMemory = false})
+      : _path = path,
+        _inMemory = inMemory;
+
+  final String? _path;
+  final bool _inMemory;
+  Database? _db;
+  Future<Database>? _opening;
 
   static const _table = 'words';
-  static const _version = 2;
+  static const _cardTable = 'cards';
+  static const _linkTable = 'card_words';
+  static const _version = 3;
+  static const _defaultCardName = '我的词本';
 
   Future<Database> get database {
     final db = _db;
@@ -23,32 +41,75 @@ class DatabaseHelper {
   }
 
   Future<Database> _open() async {
-    final dir = await getDatabasesPath();
-    final path = join(dir, 'word_notes.db');
+    final path = _inMemory
+        ? inMemoryDatabasePath
+        : _path ?? join(await getDatabasesPath(), 'word_notes.db');
     return openDatabase(
       path,
       version: _version,
-      onCreate: (db, v) async {
-        await db.execute('''
-          CREATE TABLE $_table (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            word TEXT NOT NULL,
-            meaning TEXT NOT NULL,
-            type TEXT NOT NULL DEFAULT '单词',
-            tag TEXT NOT NULL DEFAULT '',
-            note TEXT NOT NULL DEFAULT '',
-            example TEXT NOT NULL DEFAULT '',
-            mastery INTEGER NOT NULL DEFAULT 0,
-            createdAt TEXT NOT NULL,
-            updatedAt TEXT NOT NULL
-          )
-        ''');
-        await _createIndexes(db);
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: (db, version) async {
+        await _createSchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) await _createIndexes(db);
+        await db.transaction((txn) async {
+          if (oldVersion < 3) await _upgradeToV3(txn);
+        });
       },
     );
+  }
+
+  Future<void> _createSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $_table (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        word TEXT NOT NULL,
+        normalizedKey TEXT NOT NULL,
+        meaning TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT '单词',
+        tag TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        example TEXT NOT NULL DEFAULT '',
+        mastery INTEGER NOT NULL DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      )
+    ''');
+    await _createCardTables(db);
+    await _createIndexes(db);
+    final now = DateTime.now().toIso8601String();
+    await db.insert(_cardTable, {
+      'name': _defaultCardName,
+      'normalizedName': normalizeWordKey(_defaultCardName),
+      'isDefault': 1,
+      'createdAt': now,
+      'updatedAt': now,
+    });
+  }
+
+  Future<void> _createCardTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $_cardTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        normalizedName TEXT NOT NULL UNIQUE,
+        isDefault INTEGER NOT NULL DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $_linkTable (
+        cardId INTEGER NOT NULL,
+        wordId INTEGER NOT NULL,
+        createdAt TEXT NOT NULL,
+        PRIMARY KEY (cardId, wordId),
+        FOREIGN KEY (cardId) REFERENCES $_cardTable(id) ON DELETE CASCADE,
+        FOREIGN KEY (wordId) REFERENCES $_table(id) ON DELETE CASCADE
+      )
+    ''');
   }
 
   Future<void> _createIndexes(DatabaseExecutor db) async {
@@ -61,23 +122,87 @@ class DatabaseHelper {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_words_tag ON $_table(tag)',
     );
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_words_normalizedKey ON $_table(normalizedKey)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_card_words_word ON $_linkTable(wordId)',
+    );
   }
 
-  Future<List<WordEntry>> queryAll(
-      {String keyword = '', String tag = ''}) async {
+  /// v2 -> v3：补卡片表、去重键，合并旧重复词条并自动归入默认卡片。
+  Future<void> _upgradeToV3(DatabaseExecutor db) async {
+    await _createCardTables(db);
+    await db.execute('ALTER TABLE $_table ADD COLUMN normalizedKey TEXT');
+
+    final rows = await db.query(_table, orderBy: 'id ASC');
+    final canonicalByKey = <String, WordEntry>{};
+    for (final row in rows) {
+      final current = WordEntry.fromMap(Map<String, dynamic>.from(row));
+      final key = current.normalizedWord;
+      final canonical = canonicalByKey[key];
+      if (canonical == null) {
+        await db.update(
+          _table,
+          {'normalizedKey': key},
+          where: 'id = ?',
+          whereArgs: [current.id],
+        );
+        canonicalByKey[key] = current;
+        continue;
+      }
+
+      final merged = canonical.mergeWith(current);
+      await db.update(
+        _table,
+        {...merged.toMap(), 'normalizedKey': key},
+        where: 'id = ?',
+        whereArgs: [canonical.id],
+      );
+      await db.delete(_table, where: 'id = ?', whereArgs: [current.id]);
+      canonicalByKey[key] = merged;
+    }
+
+    await _createIndexes(db);
+    final now = DateTime.now().toIso8601String();
+    final defaults = await db.query(
+      _cardTable,
+      where: 'isDefault = 1',
+      limit: 1,
+    );
+    var defaultId = defaults.isEmpty ? null : defaults.first['id'] as int;
+    defaultId ??= await db.insert(_cardTable, {
+      'name': _defaultCardName,
+      'normalizedName': normalizeWordKey(_defaultCardName),
+      'isDefault': 1,
+      'createdAt': now,
+      'updatedAt': now,
+    });
+    await db.rawInsert(
+      'INSERT OR IGNORE INTO $_linkTable (cardId, wordId, createdAt) '
+      'SELECT ?, id, ? FROM $_table',
+      [defaultId, now],
+    );
+  }
+
+  @override
+  Future<List<WordEntry>> queryAll({
+    String keyword = '',
+    String tag = '',
+  }) async {
     final db = await database;
-    final cond = <String>[];
+    final conditions = <String>[];
     final args = <dynamic>[];
     if (keyword.isNotEmpty) {
-      cond.add('(word LIKE ? OR meaning LIKE ? OR note LIKE ?)');
-      final k = '%$keyword%';
-      args.addAll([k, k, k]);
+      conditions.add('(word LIKE ? OR meaning LIKE ? OR note LIKE ?)');
+      final value = '%$keyword%';
+      args.addAll([value, value, value]);
     }
     if (tag.isNotEmpty) {
-      cond.add('tag = ?');
+      conditions.add('tag = ?');
       args.add(tag);
     }
-    final where = cond.isEmpty ? null : cond.join(' AND ');
+    final where = conditions.isEmpty ? null : conditions.join(' AND ');
     final rows = await db.query(
       _table,
       where: where,
@@ -85,35 +210,230 @@ class DatabaseHelper {
       orderBy: 'updatedAt DESC',
     );
     return rows
-        .map((m) => WordEntry.fromMap(Map<String, dynamic>.from(m)))
+        .map((map) => WordEntry.fromMap(Map<String, dynamic>.from(map)))
         .toList();
   }
 
+  @override
   Future<List<String>> allTags() async {
     final db = await database;
     final rows = await db.rawQuery(
       'SELECT DISTINCT tag FROM $_table WHERE tag <> ? ORDER BY tag',
       [''],
     );
-    return rows.map((r) => r['tag'] as String).toList();
+    return rows.map((row) => row['tag'] as String).toList();
   }
 
-  Future<int> insert(WordEntry e) async {
-    final map = e.toMap();
-    if (e.id == null) map.remove('id'); // 新增时交给自增主键
-    return (await database).insert(_table, map);
+  @override
+  Future<WordEntry?> findById(int id) async {
+    final rows = await (await database).query(
+      _table,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return WordEntry.fromMap(Map<String, dynamic>.from(rows.first));
   }
 
-  Future<int> update(WordEntry e) async => (await database).update(
+  @override
+  Future<WordEntry?> findByKey(String normalizedKey) async {
+    final rows = await (await database).query(
+      _table,
+      where: 'normalizedKey = ?',
+      whereArgs: [normalizedKey],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return WordEntry.fromMap(Map<String, dynamic>.from(rows.first));
+  }
+
+  @override
+  Future<int> insert(WordEntry entry) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final key = entry.normalizedWord;
+      final existingRows = await txn.query(
         _table,
-        e.toMap(),
-        where: 'id = ?',
-        whereArgs: [e.id],
+        where: 'normalizedKey = ?',
+        whereArgs: [key],
+        limit: 1,
       );
+      if (existingRows.isNotEmpty) {
+        final existing =
+            WordEntry.fromMap(Map<String, dynamic>.from(existingRows.first));
+        final merged = existing.mergeWith(entry);
+        await txn.update(
+          _table,
+          {...merged.toMap(), 'normalizedKey': key},
+          where: 'id = ?',
+          whereArgs: [existing.id],
+        );
+        return existing.id!;
+      }
 
-  Future<int> delete(int id) async => (await database).delete(
+      final map = entry.toMap()..remove('id');
+      map['normalizedKey'] = key;
+      return txn.insert(_table, map);
+    });
+  }
+
+  @override
+  Future<int> update(WordEntry entry) async {
+    final id = entry.id;
+    if (id == null) throw ArgumentError('编辑词条时必须提供 id');
+    final db = await database;
+    return db.transaction((txn) async {
+      final key = entry.normalizedWord;
+      final duplicates = await txn.query(
         _table,
+        where: 'normalizedKey = ? AND id <> ?',
+        whereArgs: [key, id],
+        limit: 1,
+      );
+      if (duplicates.isNotEmpty) {
+        throw DuplicateWordException(duplicates.first['word'] as String);
+      }
+      return txn.update(
+        _table,
+        {...entry.toMap(), 'normalizedKey': key},
         where: 'id = ?',
         whereArgs: [id],
       );
+    });
+  }
+
+  @override
+  Future<int> delete(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      await txn.delete(_linkTable, where: 'wordId = ?', whereArgs: [id]);
+      return txn.delete(_table, where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  @override
+  Future<List<StudyCard>> cards() async {
+    final rows = await (await database).query(
+      _cardTable,
+      orderBy: 'isDefault DESC, id ASC',
+    );
+    return rows
+        .map((map) => StudyCard.fromMap(Map<String, dynamic>.from(map)))
+        .toList();
+  }
+
+  @override
+  Future<int> createCard(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 30) {
+      throw ArgumentError('卡片名称需为 1 到 30 个字符');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final normalized = normalizeWordKey(trimmed);
+      final existing = await txn.query(
+        _cardTable,
+        where: 'normalizedName = ?',
+        whereArgs: [normalized],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) throw StateError('卡片名称已存在');
+      final now = DateTime.now().toIso8601String();
+      return txn.insert(_cardTable, {
+        'name': trimmed,
+        'normalizedName': normalized,
+        'isDefault': 0,
+        'createdAt': now,
+        'updatedAt': now,
+      });
+    });
+  }
+
+  @override
+  Future<int> renameCard(int id, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 30) {
+      throw ArgumentError('卡片名称需为 1 到 30 个字符');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final normalized = normalizeWordKey(trimmed);
+      final existing = await txn.query(
+        _cardTable,
+        where: 'normalizedName = ? AND id <> ?',
+        whereArgs: [normalized, id],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) throw StateError('卡片名称已存在');
+      return txn.update(
+        _cardTable,
+        {
+          'name': trimmed,
+          'normalizedName': normalized,
+          'updatedAt': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  @override
+  Future<int> deleteCard(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        _cardTable,
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return 0;
+      if ((rows.first['isDefault'] as int) == 1) {
+        throw StateError('默认卡片不能删除');
+      }
+      return txn.delete(_cardTable, where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  @override
+  Future<Map<int, List<int>>> allCardWords() async {
+    final db = await database;
+    final cards = await db.query(_cardTable);
+    final rows = await db.rawQuery(
+      'SELECT cardId, wordId FROM $_linkTable ORDER BY cardId, wordId',
+    );
+    final result = <int, List<int>>{
+      for (final card in cards) card['id'] as int: <int>[],
+    };
+    for (final row in rows) {
+      final cardId = row['cardId'] as int;
+      final wordId = row['wordId'] as int;
+      (result[cardId] ??= <int>[]).add(wordId);
+    }
+    return result;
+  }
+
+  @override
+  Future<void> addWordToCard(int cardId, int wordId) async {
+    await (await database).insert(
+      _linkTable,
+      {
+        'cardId': cardId,
+        'wordId': wordId,
+        'createdAt': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  @override
+  Future<void> removeWordFromCard(int cardId, int wordId) async {
+    await (await database).delete(
+      _linkTable,
+      where: 'cardId = ? AND wordId = ?',
+      whereArgs: [cardId, wordId],
+    );
+  }
 }

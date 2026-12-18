@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import '../models/word_entry.dart';
+import 'pronunciation_button.dart';
 
 class WordCard extends StatelessWidget {
   final WordEntry entry;
   final VoidCallback onTap;
+  final Widget? trailing;
 
-  const WordCard({super.key, required this.entry, required this.onTap});
+  const WordCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -46,12 +53,19 @@ class WordCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          entry.word,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                entry.word,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            PronunciationButton(word: entry.word),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -67,11 +81,12 @@ class WordCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Icon(
-                    Icons.chevron_right,
-                    color: colors.onSurfaceVariant,
-                    size: 20,
-                  ),
+                  trailing ??
+                      Icon(
+                        Icons.chevron_right,
+                        color: colors.onSurfaceVariant,
+                        size: 20,
+                      ),
                 ],
               ),
               const SizedBox(height: 14),

@@ -91,6 +91,22 @@ class FakeWordRepository implements WordRepository {
     items = items.where((item) => item.id != id).toList();
     return 1;
   }
+
+  @override
+  Future<WordEntry?> findById(int id) async {
+    for (final item in items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  @override
+  Future<WordEntry?> findByKey(String normalizedKey) async {
+    for (final item in items) {
+      if (item.normalizedWord == normalizedKey) return item;
+    }
+    return null;
+  }
 }
 
 void main() {

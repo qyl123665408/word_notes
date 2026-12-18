@@ -6,7 +6,13 @@ import '../providers/word_provider.dart';
 class EditPage extends StatefulWidget {
   final WordEntry? entry;
   final String? prefillWord; // 浏览器取词时预填的单词
-  const EditPage({super.key, this.entry, this.prefillWord});
+  final int? initialCardId; // 从卡片详情添加时自动归入该卡片
+  const EditPage({
+    super.key,
+    this.entry,
+    this.prefillWord,
+    this.initialCardId,
+  });
 
   @override
   State<EditPage> createState() => _EditPageState();
@@ -78,11 +84,24 @@ class _EditPageState extends State<EditPage> {
     setState(() => _saving = true);
     try {
       if (old == null) {
-        await vm.add(entry);
+        final created = await vm.add(entry, cardId: widget.initialCardId);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(created ? '词条已保存' : '单词已存在，已复用并加入卡片'),
+            ),
+          );
+        }
       } else {
         await vm.updateEntry(entry);
       }
       if (mounted) Navigator.pop(context);
+    } on DuplicateWordException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('该单词已在总词库中，请编辑已有词条')),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

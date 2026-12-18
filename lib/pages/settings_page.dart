@@ -143,7 +143,7 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: const Text('填好密钥后一键翻译，按用量付费（很便宜）'),
           ),
           const Divider(height: 32),
-          Text('DeepSeek API 密钥（选填）',
+          Text('DeepSeek API 密钥（翻译与 AI 问答共用）',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           TextField(
@@ -172,7 +172,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 8),
                   const Text('保存位置：仅此设备'),
                   const SizedBox(height: 4),
-                  Text('密钥只保存在本机，不会上传。卸载应用或清除应用数据后，需要重新填写。',
+                  Text('密钥只保存在本机，不会上传。翻译和 AI 问答都会使用它；卸载应用或清除数据后需重新填写。',
                       style: Theme.of(context).textTheme.bodySmall),
                   const Divider(height: 24),
                   Text('如何免费获取 API 密钥？',

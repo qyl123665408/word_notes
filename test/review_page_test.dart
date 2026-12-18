@@ -33,6 +33,22 @@ class ReviewRepository implements WordRepository {
 
   @override
   Future<int> delete(int id) async => throw UnimplementedError();
+
+  @override
+  Future<WordEntry?> findById(int id) async {
+    for (final entry in entries) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
+
+  @override
+  Future<WordEntry?> findByKey(String normalizedKey) async {
+    for (final entry in entries) {
+      if (entry.normalizedWord == normalizedKey) return entry;
+    }
+    return null;
+  }
 }
 
 WordEntry reviewEntry(int id, String word, int mastery, String updatedAt) {

@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
 import '../widgets/word_card.dart';
+import '../widgets/pronunciation_button.dart';
 
 /// 复习卡片页。每轮队列独立维护，即使掌握度为 0，点击「再学一遍」
 /// 也会把当前词移到队尾，避免反复停留在同一个词上。
 class ReviewPage extends StatefulWidget {
-  const ReviewPage({super.key});
+  const ReviewPage({super.key, this.cardId});
+
+  final int? cardId;
 
   @override
   State<ReviewPage> createState() => _ReviewPageState();
@@ -18,8 +21,15 @@ class _ReviewPageState extends State<ReviewPage> {
   bool _saving = false;
   List<int>? _queueIds;
 
+  List<WordEntry> _scopeEntries(WordProvider vm) {
+    final cardId = widget.cardId;
+    return cardId == null ? vm.allEntries : vm.entriesForCard(cardId);
+  }
+
   List<int> _pendingIds(WordProvider vm) {
-    final pending = vm.allEntries.where((entry) => entry.mastery < 5).toList()
+    final pending = _scopeEntries(vm)
+        .where((entry) => entry.mastery < 5)
+        .toList()
       ..sort((a, b) {
         final byMastery = a.mastery.compareTo(b.mastery);
         return byMastery != 0 ? byMastery : b.updatedAt.compareTo(a.updatedAt);
@@ -28,7 +38,8 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   List<WordEntry> _resolveQueue(WordProvider vm) {
-    final byId = {for (final entry in vm.allEntries) entry.id!: entry};
+    final scope = _scopeEntries(vm);
+    final byId = {for (final entry in scope) entry.id!: entry};
     final queue = (_queueIds ?? _pendingIds(vm))
         .where(byId.containsKey)
         .map((id) => byId[id]!)
@@ -36,7 +47,7 @@ class _ReviewPageState extends State<ReviewPage> {
         .toList();
 
     // 词条可能在页面打开期间被新增或删除，过期队列回退到当前待复习列表。
-    if (queue.isEmpty && vm.allEntries.any((entry) => entry.mastery < 5)) {
+    if (queue.isEmpty && scope.any((entry) => entry.mastery < 5)) {
       return _pendingIds(vm).map((id) => byId[id]!).toList();
     }
     return queue;
@@ -73,7 +84,7 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<WordProvider>();
-    final all = vm.allEntries;
+    final all = _scopeEntries(vm);
     final queue = _resolveQueue(vm);
     final mastered = all.where((entry) => entry.mastery >= 5).length;
     final overallProgress = all.isEmpty ? 0.0 : mastered / all.length;
@@ -105,14 +116,18 @@ class _ReviewPageState extends State<ReviewPage> {
               ),
               const SizedBox(height: 24),
               Text(
-                all.isEmpty ? '词本还是空的' : '全部掌握啦！',
+                all.isEmpty
+                    ? (widget.cardId == null ? '词本还是空的' : '这张卡片还没有词条')
+                    : '全部掌握啦！',
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                all.isEmpty ? '先添加一些词条再来复习' : '没有待复习的词条',
+                all.isEmpty
+                    ? (widget.cardId == null ? '先添加一些词条再来复习' : '先向这张卡片添加词条吧')
+                    : '没有待复习的词条',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -223,13 +238,22 @@ class _ReviewPageState extends State<ReviewPage> {
                           ],
                         ),
                         const SizedBox(height: 36),
-                        Text(
-                          current.word,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            height: 1.2,
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                current.word,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.displaySmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            PronunciationButton(word: current.word),
+                          ],
                         ),
                         const SizedBox(height: 28),
                         AnimatedSwitcher(

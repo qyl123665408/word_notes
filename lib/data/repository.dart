@@ -8,4 +8,6 @@ abstract class WordRepository {
   Future<int> insert(WordEntry entry);
   Future<int> update(WordEntry entry);
   Future<int> delete(int id);
+  Future<WordEntry?> findById(int id);
+  Future<WordEntry?> findByKey(String normalizedKey);
 }

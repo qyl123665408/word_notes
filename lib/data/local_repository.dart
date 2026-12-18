@@ -1,8 +1,10 @@
+import '../models/study_card.dart';
 import '../models/word_entry.dart';
+import 'card_repository.dart';
 import 'database_helper.dart';
 import 'repository.dart';
 
-class LocalRepository implements WordRepository {
+class LocalRepository implements WordRepository, CardRepository {
   final DatabaseHelper _db;
   LocalRepository(this._db);
 
@@ -21,4 +23,34 @@ class LocalRepository implements WordRepository {
 
   @override
   Future<int> delete(int id) => _db.delete(id);
+
+  @override
+  Future<WordEntry?> findById(int id) => _db.findById(id);
+
+  @override
+  Future<WordEntry?> findByKey(String normalizedKey) =>
+      _db.findByKey(normalizedKey);
+
+  @override
+  Future<List<StudyCard>> cards() => _db.cards();
+
+  @override
+  Future<int> createCard(String name) => _db.createCard(name);
+
+  @override
+  Future<int> renameCard(int id, String name) => _db.renameCard(id, name);
+
+  @override
+  Future<int> deleteCard(int id) => _db.deleteCard(id);
+
+  @override
+  Future<Map<int, List<int>>> allCardWords() => _db.allCardWords();
+
+  @override
+  Future<void> addWordToCard(int cardId, int wordId) =>
+      _db.addWordToCard(cardId, wordId);
+
+  @override
+  Future<void> removeWordFromCard(int cardId, int wordId) =>
+      _db.removeWordFromCard(cardId, wordId);
 }

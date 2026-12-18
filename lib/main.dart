@@ -19,7 +19,7 @@ class WordNotesApp extends StatelessWidget {
       // 数据层在这里组装：V2 接云同步时，只需把这个 repo 换成云实现
       create: (_) {
         final repo = LocalRepository(DatabaseHelper.instance);
-        return WordProvider(repo)..load();
+        return WordProvider(repo, repo)..load();
       },
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

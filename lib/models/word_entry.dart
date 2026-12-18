@@ -1,3 +1,16 @@
+/// 总词库去重键：忽略大小写、首尾空白和连续空格，保留标点与词形差异。
+String normalizeWordKey(String word) =>
+    word.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+/// 新增或编辑时命中总词库已有词条。
+class DuplicateWordException implements Exception {
+  const DuplicateWordException(this.word);
+  final String word;
+
+  @override
+  String toString() => '单词已存在：$word';
+}
+
 class WordEntry {
   final int? id; // 数据库主键
   final String word; // 单词或缩写，如 LLM
@@ -24,6 +37,8 @@ class WordEntry {
     required this.updatedAt,
   });
 
+  String get normalizedWord => normalizeWordKey(word);
+
   Map<String, dynamic> toMap() => {
         'id': id,
         'word': word,
@@ -49,6 +64,26 @@ class WordEntry {
         createdAt: m['createdAt'] as String,
         updatedAt: m['updatedAt'] as String,
       );
+
+  /// 合并重复词条，优先保留原有词形，并合并不同的释义、备注和例句。
+  WordEntry mergeWith(WordEntry other) {
+    final latest = updatedAt.compareTo(other.updatedAt) >= 0 ? this : other;
+    final older = latest == this ? other : this;
+    return WordEntry(
+      id: id,
+      word: word,
+      meaning: _mergeText(meaning, other.meaning),
+      type: type.isNotEmpty ? type : other.type,
+      tag: latest.tag.isNotEmpty ? latest.tag : older.tag,
+      note: _mergeText(note, other.note),
+      example: _mergeText(example, other.example),
+      mastery: mastery > other.mastery ? mastery : other.mastery,
+      createdAt: createdAt.compareTo(other.createdAt) <= 0
+          ? createdAt
+          : other.createdAt,
+      updatedAt: latest.updatedAt,
+    );
+  }
 
   WordEntry copyWith({
     int? id,
@@ -80,4 +115,15 @@ class WordEntry {
       updatedAt: contentChanged ? DateTime.now().toIso8601String() : updatedAt,
     );
   }
+}
+
+String _mergeText(String first, String second) {
+  final values = <String>[];
+  for (final value in '$first\n$second'.split('\n')) {
+    final trimmed = value.trim();
+    if (trimmed.isNotEmpty && !values.contains(trimmed)) {
+      values.add(trimmed);
+    }
+  }
+  return values.join('\n');
 }
