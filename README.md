@@ -67,12 +67,12 @@ GitHub Actions 在打包 APK 前会自动执行以上检查；检查失败时不
 
 ### 正式版本发布
 
-1. 更新 `pubspec.yaml` 中的版本号，例如 `1.0.1+2`。
+1. 更新 `pubspec.yaml` 中的版本号，例如 `1.0.2+3`。
 2. 提交代码并推送版本标签，例如：
 
    ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.0.2
+   git push origin v1.0.2
    ```
 
 3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、构建 APK，并自动创建 GitHub Release。
