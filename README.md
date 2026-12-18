@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-- 正式版本：`v1.0.3`（`1.0.3+4`）
-- 开发候选：`1.1.0+5`，已提交并推送 `main`（代码提交 `0c4477f`），CI 构建成功并已安装到平板完成冒烟测试、旧数据迁移和网页翻译验证；AI 真实密钥问答暂缓，**尚未正式发布**
+- 正式版本：`v1.1.0`（`1.1.0+5`），标签 `v1.1.0`，Release 已发布并完成 APK 校验
+- 当前停止点：正式包尚未覆盖安装到平板做最终冒烟测试；AI 真实密钥问答暂缓，发音听感待人工确认
 - 完整计划与交接清单：仓库根目录 `新版功能实施计划.md`
 - 根目录说明：`项目完成说明.md`
 
@@ -24,7 +24,7 @@
 - 学习统计：总词条数、已掌握数、平均掌握度，以及掌握程度/类型/标签分布
 - 应用内更新：读取最新 Release 的 `version.json`，下载 APK 校验 SHA-256 后调用系统安装器
 
-### v1.1.0 新增功能（待发布）
+### v1.1.0 新增功能（已发布）
 
 - 学习卡片：创建、重命名、删除可命名卡片，卡片词条数一目了然
 - 多卡片归属：同一个单词可加入多张卡片；从卡片移除不会删除总词库词条
@@ -81,7 +81,7 @@ flutter analyze
 flutter test
 ```
 
-当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和 Release APK 打包均通过。候选 APK 为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34。候选包已覆盖安装到平板 `HA2CMD94` 并完成冒烟测试、官方 `v1.0.3` → `v1.1.0` 旧数据迁移验证、网页翻译跳转和 TTS 调用验证，测试数据已清理，日志无崩溃；AI 真实密钥问答按用户要求暂缓，发音实际听感待人工确认。
+当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和正式 Release APK 打包均通过。正式包为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34，SHA-256 `2d54104d5ce024dd5a3bb6d2b0be69ce922a2526ed0f9da90e8cf4bdc7a01baf`，与 Release 中 `version.json` 一致。候选包已覆盖安装到平板 `HA2CMD94` 并完成冒烟测试、官方 `v1.0.3` → `v1.1.0` 旧数据迁移验证、网页翻译跳转和 TTS 调用验证，测试数据已清理，日志无崩溃。正式包尚未覆盖安装到平板；AI 真实密钥问答按用户要求暂缓，发音实际听感待人工确认。
 
 注意：本仓库默认不提交 `android/` 原生工程。CI 会在打包前执行 `flutter create --platforms=android .` 自动生成。若需本地构建 APK，请先准备 Java 17，再生成 Android 工程；本机 JDK 25 与 Flutter 3.24.5 的 Gradle 环境可能不兼容。`flutter_tts` 固定为 `3.8.5`，以兼容 Flutter 3.24.5 的 Kotlin 1.8 工具链。
 
@@ -101,7 +101,7 @@ flutter test
 4. Release 同时上传 `app-release.apk` 和 `version.json`。App 会读取最新 Release 的 `version.json` 判断更新。
 5. 打开仓库 **Releases** 页面，下载对应版本的 `app-release.apk`。
 
-当前正式 Release：<https://github.com/qyl123665408/word_notes/releases/tag/v1.0.3>
+当前正式 Release：<https://github.com/qyl123665408/word_notes/releases/tag/v1.1.0>
 
 Release 附件默认持续保留，直到手动删除。仓库已设为公开，Release 可匿名访问。
 
@@ -121,4 +121,6 @@ Release 附件默认持续保留，直到手动删除。仓库已设为公开，
 > 手机首次安装需开启「允许安装未知来源应用」。
 > 也可以手动触发测试构建：Actions → 构建安卓 APK → Run workflow。
 
-当前 v1.1.0 候选构建：<https://github.com/qyl123665408/word_notes/actions/runs/50229639898>。产物 `word-notes-apk` 中的 `app-release.apk` 已校验：23,382,614 字节，SHA-256 `e952d643bcee5b05bacfdb22a3ffc47beb5952f1d9803395b5c4aad18e44e9da`，签名证书与 v1.0.3 固定密钥一致。
+v1.1.0 候选构建：<https://github.com/qyl123665408/word_notes/actions/runs/50229639898>，候选包 SHA-256 `e952d643bcee5b05bacfdb22a3ffc47beb5952f1d9803395b5c4aad18e44e9da`。
+
+v1.1.0 正式构建：<https://github.com/qyl123665408/word_notes/actions/runs/50274345280>。正式包为 23,382,614 字节，SHA-256 `2d54104d5ce024dd5a3bb6d2b0be69ce922a2526ed0f9da90e8cf4bdc7a01baf`，签名证书与 v1.0.3 固定密钥一致。两次独立 CI 构建并非字节级可复现，因此哈希不同，但功能代码、版本和签名一致。
