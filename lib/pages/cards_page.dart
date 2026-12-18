@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/study_card.dart';
+import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
+import '../widgets/card_picker.dart';
 import '../widgets/word_card.dart';
 import 'detail_page.dart';
 import 'edit_page.dart';
@@ -20,21 +22,21 @@ class CardsPage extends StatelessWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error))),
+          SnackBar(content: Text(WordProvider.cardErrorMessage(error))),
         );
       }
     }
   }
 
   Future<void> _renameCard(BuildContext context, StudyCard card) async {
-    final name = await _showNameDialog(context, initial: card.name);
+    final name = await _showNameDialog(context, card: card);
     if (name == null || !context.mounted) return;
     try {
       await context.read<WordProvider>().renameCard(card.id!, name);
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error))),
+          SnackBar(content: Text(WordProvider.cardErrorMessage(error))),
         );
       }
     }
@@ -66,15 +68,10 @@ class CardsPage extends StatelessWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error))),
+          SnackBar(content: Text(WordProvider.cardErrorMessage(error))),
         );
       }
     }
-  }
-
-  String _friendlyError(Object error) {
-    final text = error.toString().replaceFirst('Exception: ', '');
-    return text;
   }
 
   @override
@@ -294,39 +291,57 @@ class _NewCardTile extends StatelessWidget {
   }
 }
 
-Future<String?> _showNameDialog(
-  BuildContext context, {
-  String initial = '',
-}) async {
-  final controller = TextEditingController(text: initial);
-  final result = await showDialog<String>(
+Future<String?> _showNameDialog(BuildContext context, {StudyCard? card}) {
+  final names = context
+      .read<WordProvider>()
+      .cards
+      .where((item) => item.id != card?.id)
+      .map((item) => normalizeWordKey(item.name))
+      .toSet();
+  final initial = card?.name ?? '';
+  var name = initial;
+  return showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(initial.isEmpty ? '新建卡片' : '重命名卡片'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 30,
-        decoration: const InputDecoration(
-          labelText: '卡片名称',
-          hintText: '如：计算机网络、雅思核心词',
+    builder: (context) => StatefulBuilder(builder: (context, setState) {
+      final trimmed = name.trim();
+      final duplicate = names.contains(normalizeWordKey(trimmed));
+      final canSave = trimmed.isNotEmpty && !duplicate && trimmed != initial;
+      return AlertDialog(
+        scrollable: true,
+        title: Text(card == null ? '新建卡片' : '重命名卡片'),
+        content: TextFormField(
+          initialValue: initial,
+          autofocus: true,
+          maxLength: 30,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: '卡片名称',
+            hintText: '如计算机网络、雅思核心词',
+            errorText: duplicate ? '卡片名称已存在' : null,
+          ),
+          onChanged: (value) => setState(() => name = value),
+          onFieldSubmitted: (value) {
+            final text = value.trim();
+            if (text.isNotEmpty &&
+                text != initial &&
+                !names.contains(normalizeWordKey(text))) {
+              Navigator.pop(context, text);
+            }
+          },
         ),
-        onSubmitted: (value) => Navigator.pop(context, value.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: const Text('保存'),
-        ),
-      ],
-    ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: canSave ? () => Navigator.pop(context, trimmed) : null,
+            child: const Text('保存'),
+          ),
+        ],
+      );
+    }),
   );
-  controller.dispose();
-  return result;
 }
 
 /// 单张卡片详情：添加、移除和复习都只影响当前卡片。
@@ -335,69 +350,31 @@ class CardDetailPage extends StatelessWidget {
   const CardDetailPage({super.key, required this.cardId});
 
   Future<void> _addExistingWords(BuildContext context, WordProvider vm) async {
-    final available = vm.allEntries
-        .where((entry) => !(vm.cardWords[cardId]?.contains(entry.id) ?? false))
-        .toList();
+    final linked = vm.cardWords[cardId]?.toSet() ?? const <int>{};
+    final available =
+        vm.allEntries.where((entry) => !linked.contains(entry.id)).toList();
     if (available.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('总词库没有可添加的词条')),
+        SnackBar(
+            content: Text(vm.allEntries.isEmpty
+                ? '总词库还没有词条，可以先添加新词'
+                : '总词库中的词条都已加入这张卡片')),
       );
       return;
     }
-    final selected = <int>{};
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('从总词库添加'),
-          content: SizedBox(
-            width: 480,
-            height: 420,
-            child: ListView.builder(
-              itemCount: available.length,
-              itemBuilder: (context, index) {
-                final entry = available[index];
-                return CheckboxListTile(
-                  value: selected.contains(entry.id),
-                  title: Text(entry.word),
-                  subtitle: Text(
-                    entry.meaning,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onChanged: (checked) => setDialogState(() {
-                    if (checked == true) {
-                      selected.add(entry.id!);
-                    } else {
-                      selected.remove(entry.id);
-                    }
-                  }),
-                );
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('添加${selected.isEmpty ? '' : ' ${selected.length}'}'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
+    final selected = await chooseExistingWords(context, available);
+    if (selected == null || selected.isEmpty || !context.mounted) return;
     try {
-      for (final wordId in selected) {
-        await vm.addWordToCard(cardId, wordId);
+      await vm.addWordsToCard(cardId, selected);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已添加 ${selected.length} 个词条')),
+        );
       }
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('部分词条添加失败，请重试')),
+          const SnackBar(content: Text('添加失败，本次选择没有保存，请重试')),
         );
       }
     }
@@ -489,8 +466,8 @@ class CardDetailPage extends StatelessWidget {
       ),
       body: entries.isEmpty
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -525,6 +502,12 @@ class CardDetailPage extends StatelessWidget {
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('添加词条'),
                     ),
+                    if (vm.allEntries.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () => _addExistingWords(context, vm),
+                        icon: const Icon(Icons.library_add_outlined),
+                        label: const Text('从总词库添加'),
+                      ),
                   ],
                 ),
               ),

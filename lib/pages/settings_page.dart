@@ -131,8 +131,8 @@ class _SettingsPageState extends State<SettingsPage> {
             groupValue: _mode,
             onChanged:
                 _loading ? null : (v) => setState(() => _mode = v ?? 'web'),
-            title: const Text('DeepSeek 网页版（免费）'),
-            subtitle: const Text('打开官网网页，自己贴词翻译，不花钱'),
+            title: const Text('DeepSeek 网页版'),
+            subtitle: const Text('打开网页后手动粘贴内容，无需在应用内填写密钥'),
           ),
           RadioListTile<String>(
             value: 'api',
@@ -140,7 +140,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged:
                 _loading ? null : (v) => setState(() => _mode = v ?? 'web'),
             title: const Text('DeepSeek API（自动）'),
-            subtitle: const Text('填好密钥后一键翻译，按用量付费（很便宜）'),
+            subtitle: const Text('使用自己的 API 密钥自动翻译，可能产生费用'),
           ),
           const Divider(height: 32),
           Text('DeepSeek API 密钥（翻译与 AI 问答共用）',
@@ -150,6 +150,8 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: _keyCtrl,
             readOnly: _loading,
             obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: InputDecoration(
               hintText: 'sk-xxxxxxxxxxxxxxxx',
               border: const OutlineInputBorder(),
@@ -170,18 +172,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   Text('密钥保存与获取',
                       style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  const Text('保存位置：仅此设备'),
-                  const SizedBox(height: 4),
-                  Text('密钥只保存在本机，不会上传。翻译和 AI 问答都会使用它；卸载应用或清除数据后需重新填写。',
+                  Text(
+                      '密钥保存在本机。使用 API 翻译或 AI 问答时，应用会将密钥发给 DeepSeek 验证身份，同时发送待翻译内容或本轮对话。'
+                      '从词条发起问答时还会包含该词的释义、例句和备注。',
                       style: Theme.of(context).textTheme.bodySmall),
                   const Divider(height: 24),
-                  Text('如何免费获取 API 密钥？',
+                  Text('如何配置 API 密钥？',
                       style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  const Text('1. 打开 platform.deepseek.com 注册账号'),
-                  const Text('2. 进入「API keys」→ 创建密钥，复制保存'),
-                  const Text('3. 首次使用需充值少量金额（如 10 元，很耐用）'),
-                  const Text('4. 把密钥粘贴到上方输入框'),
+                  const Text('1. 在 platform.deepseek.com 登录并创建密钥'),
+                  const Text('2. 查看平台的计费说明，确认后将密钥粘贴到上方'),
+                  const Text('3. 点击「保存设置」。如需移除密钥，清空输入框再保存'),
                 ],
               ),
             ),
@@ -190,18 +191,20 @@ class _SettingsPageState extends State<SettingsPage> {
           Card(
             child: ListTile(
               leading: const Icon(Icons.system_update_alt_rounded),
-              title: const Text('应用更新'),
+              title: const Text(UpdateService.isPreview ? '独立预览版' : '应用更新'),
               subtitle: Text('当前版本：${_currentVersion ?? '读取中…'}'),
-              trailing: _checkingUpdate
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : TextButton(
-                      onPressed: _checkForUpdate,
-                      child: const Text('检查更新'),
-                    ),
+              trailing: UpdateService.isPreview
+                  ? null
+                  : _checkingUpdate
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : TextButton(
+                          onPressed: _checkForUpdate,
+                          child: const Text('检查更新'),
+                        ),
             ),
           ),
           const SizedBox(height: 24),

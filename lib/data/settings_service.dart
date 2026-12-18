@@ -1,7 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本地设置服务：保存用户填写的 DeepSeek API 密钥和默认翻译方式。
-/// 密钥只存在本机，不上传任何服务器。
+/// 本服务只负责本机存储。翻译和问答请求会把密钥发给 DeepSeek 进行身份验证。
 class SettingsService {
   static const _keyApiKey = 'deepseek_api_key';
   static const _keyMode = 'translate_mode'; // 'api' 或 'web'

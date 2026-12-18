@@ -58,6 +58,8 @@ class UpdateInfo {
 
 /// 应用内更新服务：检查版本、下载 APK、校验摘要并交给 Android 系统安装。
 class UpdateService {
+  /// 数据独立的本地预览包不接收正式渠道的 APK 更新。
+  static const isPreview = bool.fromEnvironment('WORD_NOTES_PREVIEW');
   static const manifestUrl =
       'https://github.com/qyl123665408/word_notes/releases/latest/download/version.json';
   static const _channel = MethodChannel('word_notes/update');

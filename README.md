@@ -4,10 +4,17 @@
 
 ## 当前状态
 
-- 正式版本：`v1.1.0`（`1.1.0+5`），标签 `v1.1.0`，Release 已发布并完成 APK 校验
-- 当前停止点：正式包尚未覆盖安装到平板做最终冒烟测试；AI 真实密钥问答暂缓，发音听感待人工确认
-- 完整计划与交接清单：仓库根目录 `新版功能实施计划.md`
-- 根目录说明：`项目完成说明.md`
+- 正式版本为 `v1.1.0`（`1.1.0+5`）。正式 APK 已在验收平板覆盖安装并通过最终冒烟测试，安装后的文件摘要与 Release 一致。
+- `main` 分支包含新一轮卡片管理和录入改进，尚未正式发布。正式版标签、版本号和数据库 v3 均未变更。
+- 真实密钥问答按原安排暂缓，发音实际听感待人工确认。
+- 完整工作区的两个交接文件为 `../新版功能实施计划.md` 和 `../项目完成说明.md`，单独克隆此子仓库时以本 README 为准。
+
+## 开发版改进
+
+- 新增和编辑时可多选卡片。首页和网页取词默认选择「我的词本」，从卡片进入时选中来源卡片。取消全部可仅存总词库。
+- 重复录入会显示已有释义。留空其余内容可只加卡片，补充释义、例句或备注会合并到原词条，并保留已有卡片和掌握度。需要移除归属时，在词条详情或编辑页操作。
+- 点击卡片内的「从总词库添加」，可以按单词、意思或备注搜索，多次搜索的勾选会一起提交。词条和归属在同一事务中写入，批量操作失败时整批回滚。
+- 搜索无结果时可带着关键词直接添加。新建、重命名卡片时检查重名。删除或修改最后一个使用当前标签的词时会自动解除该筛选。
 
 ## 功能
 
@@ -65,25 +72,40 @@ lib/
 - 去重键忽略大小写、首尾空白和连续空白；`TCP`/`tcp` 合并，`apple`/`apples` 不合并。
 - 重复词条合并时，释义、备注、例句按条目合并，掌握度取最高值。
 - 搜索和标签筛选基于已加载数据完成；增删改后直接更新本地状态，不重复查询整表。
-- AI 密钥通过 `SettingsService` 保存在本机 `SharedPreferences`，不会写入源码或 APK。
+- AI 密钥通过 `SettingsService` 保存在本机 `SharedPreferences`，不会写入源码或 APK。使用 API 翻译或问答时，会将密钥发给 DeepSeek 进行身份验证，同时发送翻译内容或对话。从词条提问时，还会附带当前单词、释义、类型、例句和备注。
 - 云同步通过 `data/repository.dart` 抽象接口 + `sync/sync_service.dart` 预留，当前未启用。
 
 ## 本地运行与质量检查
 
-```bash
-flutter pub get
-flutter run
-```
+在仓库根目录运行以下命令，测试使用独立数据库。已有正式版数据的设备可以使用下文的独立预览包。
 
 ```bash
+flutter pub get
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 ```
 
-当前结果：GitHub Actions 中格式检查、`flutter analyze`、40 项自动化测试和正式 Release APK 打包均通过。正式包为 `1.1.0+5`，包名 `com.example.word_notes`，minSdk 21，targetSdk 34，SHA-256 `2d54104d5ce024dd5a3bb6d2b0be69ce922a2526ed0f9da90e8cf4bdc7a01baf`，与 Release 中 `version.json` 一致。候选包已覆盖安装到平板 `HA2CMD94` 并完成冒烟测试、官方 `v1.0.3` → `v1.1.0` 旧数据迁移验证、网页翻译跳转和 TTS 调用验证，测试数据已清理，日志无崩溃。正式包尚未覆盖安装到平板；AI 真实密钥问答按用户要求暂缓，发音实际听感待人工确认。
+| 验证对象 | 结果 |
+| --- | --- |
+| 正式版 CI | 格式检查、静态分析、40 项测试和 Release APK 打包均通过 |
+| 候选包 | 已验证官方 `v1.0.3` 旧数据迁移、网页翻译跳转和 TTS 调用 |
+| 正式 APK | Android 16 平板上 `adb install -r` 成功。应用 ID 与首次安装时间保留，设置页显示 `1.1.0 (5)`。创建、复习、掌握度和统计更新、删除卡片保留词条均正常。已清理本次测试词和卡片，未发现运行错误 |
+| 开发版 | 格式检查和静态分析通过。默认配置和预览配置各通过 63 项测试，覆盖 SQLite 事务回滚、内存库隔离、查重、归属、搜索和小屏布局 |
+| 独立预览包 | 已验证从使用 `v1.1.0` 代码的独立测试基线覆盖升级，卡片归属、释义与复习进度保留。正式版使用单独的签名和数据目录 |
 
-注意：本仓库默认不提交 `android/` 原生工程。CI 会在打包前执行 `flutter create --platforms=android .` 自动生成。若需本地构建 APK，请先准备 Java 17，再生成 Android 工程；本机 JDK 25 与 Flutter 3.24.5 的 Gradle 环境可能不兼容。`flutter_tts` 固定为 `3.8.5`，以兼容 Flutter 3.24.5 的 Kotlin 1.8 工具链。
+本仓库默认不提交 `android/` 原生工程。在干净的开发副本中，可执行 `flutter create --platforms=android .` 生成 Android 工程。需要调试更新功能时再执行 `python tool/configure_android_update.py`。网络功能还需要 Android 清单中的 `INTERNET` 权限，完整步骤可参考 `.github/workflows/build-apk.yml`。使用 Java 17 和 `flutter_tts 3.8.5` 与当前工具链配套。开发调试包和正式 APK 使用不同签名，建议通过模拟器运行 `flutter run`。
+
+### 本地独立预览包
+
+使用 Flutter 3.24.5、Java 17、Android SDK 和 Python 3，在项目目录执行以下命令。
+
+```bash
+flutter pub get
+python tool/build_preview.py 1.1.1-preview+6
+```
+
+脚本在临时目录生成 Android 工程，输出 `build/preview/word-notes-preview.apk`。应用名为「我的词本 · 预览」，包名为 `com.example.word_notes.preview`。它使用本机调试证书，数据与正式版隔离，关闭了正式渠道的更新检查。版本参数仅用于这次预览构建。正式版请使用下文的发布流程。
 
 ## 下载安卓 APK
 

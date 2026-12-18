@@ -47,6 +47,18 @@ class LocalRepository implements WordRepository, CardRepository {
   Future<Map<int, List<int>>> allCardWords() => _db.allCardWords();
 
   @override
+  Future<SavedWord> saveWordWithCards(WordEntry entry, Set<int> cardIds) =>
+      _db.saveWordWithCards(entry, cardIds);
+
+  @override
+  Future<void> setCardsForWord(int wordId, Set<int> cardIds) =>
+      _db.setCardsForWord(wordId, cardIds);
+
+  @override
+  Future<void> addWordsToCard(int cardId, Set<int> wordIds) =>
+      _db.addWordsToCard(cardId, wordIds);
+
+  @override
   Future<void> addWordToCard(int cardId, int wordId) =>
       _db.addWordToCard(cardId, wordId);
 

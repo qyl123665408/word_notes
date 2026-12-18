@@ -26,8 +26,24 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  test('新库自动创建默认卡片，重复插入复用词条并合并内容', () async {
+  DatabaseHelper memoryDatabase() {
     final helper = DatabaseHelper.forTesting(inMemory: true);
+    addTearDown(() async => (await helper.database).close());
+    return helper;
+  }
+
+  test('同时打开的两个测试内存库互相隔离', () async {
+    final first = memoryDatabase();
+    final second = memoryDatabase();
+    await first.insert(word());
+    await first.createCard('第一个库');
+    expect(await second.queryAll(), isEmpty);
+    expect((await second.cards()).single.isDefault, isTrue);
+    expect((await first.queryAll()).single.word, 'TCP');
+  });
+
+  test('新库自动创建默认卡片，重复插入复用词条并合并内容', () async {
+    final helper = memoryDatabase();
     final firstId = await helper.insert(word());
     final secondId = await helper.insert(word(
       value: ' tcp ',
@@ -48,7 +64,7 @@ void main() {
   });
 
   test('同一单词可加入多张卡片，移除关联不删除总词库', () async {
-    final helper = DatabaseHelper.forTesting(inMemory: true);
+    final helper = memoryDatabase();
     final wordId = await helper.insert(word());
     final firstCard = (await helper.cards()).single;
     final secondCardId = await helper.createCard('计算机网络');
@@ -63,7 +79,7 @@ void main() {
   });
 
   test('编辑为已有单词时阻止产生重复词条', () async {
-    final helper = DatabaseHelper.forTesting(inMemory: true);
+    final helper = memoryDatabase();
     final tcpId = await helper.insert(word());
     final apiId = await helper.insert(word(value: 'API', meaning: '接口'));
     final api = (await helper.findById(apiId))!;
@@ -78,6 +94,7 @@ void main() {
 
   test('v2 数据库升级后合并重复词条并归入默认卡片', () async {
     final dir = await Directory.systemTemp.createTemp('word_notes_migration_');
+    addTearDown(() => dir.delete(recursive: true));
     final path = join(dir.path, 'word_notes.db');
     final oldDb = await openDatabase(
       path,
@@ -135,6 +152,7 @@ void main() {
     await oldDb.close();
 
     final helper = DatabaseHelper.forTesting(path: path);
+    addTearDown(() async => (await helper.database).close());
     final entries = await helper.queryAll();
     expect(entries, hasLength(2));
     final tcp = entries.firstWhere((item) => item.normalizedWord == 'tcp');
@@ -146,8 +164,5 @@ void main() {
     expect(cards, hasLength(1));
     expect(cards.single.name, '我的词本');
     expect((await helper.allCardWords())[cards.single.id], hasLength(2));
-
-    await (await helper.database).close();
-    await dir.delete(recursive: true);
   });
 }

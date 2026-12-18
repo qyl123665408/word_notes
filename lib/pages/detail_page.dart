@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
 import 'edit_page.dart';
+import '../widgets/card_picker.dart';
 import '../widgets/pronunciation_button.dart';
 import 'ai_chat_page.dart';
 
@@ -54,56 +55,15 @@ class DetailPage extends StatelessWidget {
 
   Future<void> _manageCards(BuildContext context, WordEntry current) async {
     final vm = context.read<WordProvider>();
-    final selected =
-        vm.cardsForWord(current.id!).map((card) => card.id!).toSet();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('所属卡片'),
-          content: SizedBox(
-            width: 420,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final card in vm.cards)
-                  CheckboxListTile(
-                    value: selected.contains(card.id),
-                    title: Text(card.name),
-                    onChanged: (checked) => setDialogState(() {
-                      if (checked == true) {
-                        selected.add(card.id!);
-                      } else {
-                        selected.remove(card.id);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      ),
+    final id = current.id!;
+    final selected = await chooseCards(
+      context,
+      cards: vm.cards,
+      selected: vm.cardsForWord(id).map((card) => card.id!).toSet(),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (selected == null || !context.mounted) return;
     try {
-      final before =
-          vm.cardsForWord(current.id!).map((card) => card.id!).toSet();
-      for (final cardId in before.difference(selected)) {
-        await vm.removeWordFromCard(cardId, current.id!);
-      }
-      for (final cardId in selected.difference(before)) {
-        await vm.addWordToCard(cardId, current.id!);
-      }
+      await vm.setCardsForWord(id, selected);
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

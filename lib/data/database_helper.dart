@@ -47,6 +47,8 @@ class DatabaseHelper implements WordRepository, CardRepository {
     return openDatabase(
       path,
       version: _version,
+      // 内存测试库都使用同一路径，不能复用其他测试的连接。
+      singleInstance: !_inMemory,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -251,55 +253,78 @@ class DatabaseHelper implements WordRepository, CardRepository {
   @override
   Future<int> insert(WordEntry entry) async {
     final db = await database;
-    return db.transaction((txn) async {
-      final key = entry.normalizedWord;
-      final existingRows = await txn.query(
-        _table,
-        where: 'normalizedKey = ?',
-        whereArgs: [key],
-        limit: 1,
-      );
-      if (existingRows.isNotEmpty) {
-        final existing =
-            WordEntry.fromMap(Map<String, dynamic>.from(existingRows.first));
-        final merged = existing.mergeWith(entry);
-        await txn.update(
-          _table,
-          {...merged.toMap(), 'normalizedKey': key},
-          where: 'id = ?',
-          whereArgs: [existing.id],
-        );
-        return existing.id!;
-      }
+    final result = await db.transaction((txn) => _insertOrMerge(txn, entry));
+    return result.entry.id!;
+  }
 
-      final map = entry.toMap()..remove('id');
-      map['normalizedKey'] = key;
-      return txn.insert(_table, map);
-    });
+  Future<SavedWord> _insertOrMerge(
+      DatabaseExecutor txn, WordEntry entry) async {
+    final key = entry.normalizedWord;
+    final existingRows = await txn.query(
+      _table,
+      where: 'normalizedKey = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (existingRows.isNotEmpty) {
+      final existing =
+          WordEntry.fromMap(Map<String, dynamic>.from(existingRows.first));
+      final merged = existing.mergeWith(entry);
+      await txn.update(
+        _table,
+        {...merged.toMap(), 'normalizedKey': key},
+        where: 'id = ?',
+        whereArgs: [existing.id],
+      );
+      return (entry: merged, created: false);
+    }
+
+    final map = entry.toMap()..remove('id');
+    map['normalizedKey'] = key;
+    final id = await txn.insert(_table, map);
+    return (entry: entry.copyWith(id: id), created: true);
   }
 
   @override
   Future<int> update(WordEntry entry) async {
+    final db = await database;
+    return db.transaction((txn) => _updateWord(txn, entry));
+  }
+
+  Future<int> _updateWord(DatabaseExecutor txn, WordEntry entry) async {
     final id = entry.id;
     if (id == null) throw ArgumentError('编辑词条时必须提供 id');
+    final key = entry.normalizedWord;
+    final duplicates = await txn.query(
+      _table,
+      where: 'normalizedKey = ? AND id <> ?',
+      whereArgs: [key, id],
+      limit: 1,
+    );
+    if (duplicates.isNotEmpty) {
+      throw DuplicateWordException(duplicates.first['word'] as String);
+    }
+    return txn.update(
+      _table,
+      {...entry.toMap(), 'normalizedKey': key},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<SavedWord> saveWordWithCards(WordEntry entry, Set<int> cardIds) async {
     final db = await database;
     return db.transaction((txn) async {
-      final key = entry.normalizedWord;
-      final duplicates = await txn.query(
-        _table,
-        where: 'normalizedKey = ? AND id <> ?',
-        whereArgs: [key, id],
-        limit: 1,
-      );
-      if (duplicates.isNotEmpty) {
-        throw DuplicateWordException(duplicates.first['word'] as String);
+      final id = entry.id;
+      if (id == null) {
+        final result = await _insertOrMerge(txn, entry);
+        await _linkWords(txn, cardIds, {result.entry.id!});
+        return result;
       }
-      return txn.update(
-        _table,
-        {...entry.toMap(), 'normalizedKey': key},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+      if (await _updateWord(txn, entry) != 1) throw StateError('词条不存在');
+      await _replaceCards(txn, id, cardIds);
+      return (entry: entry, created: false);
     });
   }
 
@@ -416,16 +441,52 @@ class DatabaseHelper implements WordRepository, CardRepository {
   }
 
   @override
-  Future<void> addWordToCard(int cardId, int wordId) async {
-    await (await database).insert(
+  Future<void> setCardsForWord(int wordId, Set<int> cardIds) async {
+    final db = await database;
+    await db.transaction((txn) => _replaceCards(txn, wordId, cardIds));
+  }
+
+  Future<void> _replaceCards(
+      Transaction txn, int wordId, Set<int> cardIds) async {
+    final rows = await txn.query(
       _linkTable,
-      {
-        'cardId': cardId,
-        'wordId': wordId,
-        'createdAt': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
+      columns: ['cardId'],
+      where: 'wordId = ?',
+      whereArgs: [wordId],
     );
+    final before = rows.map((row) => row['cardId'] as int).toSet();
+    for (final id in before.difference(cardIds)) {
+      await txn.delete(_linkTable,
+          where: 'cardId = ? AND wordId = ?', whereArgs: [id, wordId]);
+    }
+    await _linkWords(txn, cardIds.difference(before), {wordId});
+  }
+
+  @override
+  Future<void> addWordToCard(int cardId, int wordId) =>
+      addWordsToCard(cardId, {wordId});
+
+  @override
+  Future<void> addWordsToCard(int cardId, Set<int> wordIds) async {
+    final db = await database;
+    await db.transaction((txn) => _linkWords(txn, {cardId}, wordIds));
+  }
+
+  Future<void> _linkWords(
+      Transaction txn, Set<int> cardIds, Set<int> wordIds) async {
+    if (cardIds.isEmpty || wordIds.isEmpty) return;
+    final now = DateTime.now().toIso8601String();
+    final batch = txn.batch();
+    for (final cardId in cardIds) {
+      for (final wordId in wordIds) {
+        batch.insert(
+          _linkTable,
+          {'cardId': cardId, 'wordId': wordId, 'createdAt': now},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    }
+    await batch.commit(noResult: true);
   }
 
   @override

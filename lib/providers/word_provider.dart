@@ -18,6 +18,7 @@ class WordProvider extends ChangeNotifier {
   final CardRepository? _cardRepo;
 
   List<WordEntry> _allEntries = [];
+  Map<String, WordEntry> _byWord = {};
   List<String> _tags = [];
   List<StudyCard> _cards = [];
   Map<int, List<int>> _cardWords = {};
@@ -32,11 +33,23 @@ class WordProvider extends ChangeNotifier {
   List<WordEntry> get allEntries => UnmodifiableListView(_allEntries);
   List<String> get tags => UnmodifiableListView(_tags);
   List<StudyCard> get cards => UnmodifiableListView(_cards);
-  Map<int, List<int>> get cardWords => UnmodifiableMapView(_cardWords);
+  Map<int, List<int>> get cardWords => Map.unmodifiable({
+        for (final item in _cardWords.entries)
+          item.key: UnmodifiableListView(item.value),
+      });
   String get keyword => _keyword;
   String? get selectedTag => _selectedTag;
   bool get loading => _loading;
   String? get error => _error;
+  WordEntry? findByWord(String word) => _byWord[normalizeWordKey(word)];
+
+  static String cardErrorMessage(Object error) {
+    if (error is StateError) return error.message;
+    if (error is ArgumentError && error.message is String) {
+      return error.message as String;
+    }
+    return '卡片操作失败，请重试';
+  }
 
   StudyCard? get defaultCard {
     for (final card in _cards) {
@@ -95,7 +108,7 @@ class WordProvider extends ChangeNotifier {
       _cardWords = {
         for (final item in links.entries) item.key: List.of(item.value),
       };
-      _refreshTags();
+      _refreshIndexes();
       _error = null;
     } catch (error) {
       if (_disposed || version != _loadVersion) return;
@@ -121,54 +134,62 @@ class WordProvider extends ChangeNotifier {
   }
 
   /// 返回 true 表示新词条，false 表示复用并补充了总词库已有词条。
-  Future<bool> add(WordEntry entry, {int? cardId}) async {
-    final existed =
-        _allEntries.any((item) => item.normalizedWord == entry.normalizedWord);
+  Future<bool> add(WordEntry entry, {int? cardId, Set<int>? cardIds}) async {
+    if (entry.id != null) throw ArgumentError('新增词条不能指定 id');
+    final target = cardId ?? defaultCard?.id;
+    final selected = cardIds?.toSet() ?? {if (target != null) target};
     try {
-      final id = await _repo.insert(entry);
-      final saved = await _repo.findById(id) ?? entry.copyWith(id: id);
-      final index = _allEntries.indexWhere((item) => item.id == id);
-      if (index == -1) {
-        _allEntries = [saved, ..._allEntries];
+      final cardRepo = _cardRepo;
+      final WordEntry saved;
+      final bool created;
+      if (cardRepo == null) {
+        if (selected.isNotEmpty) throw StateError('卡片存储不可用');
+        final id = await _repo.insert(entry);
+        saved = await _repo.findById(id) ?? entry.copyWith(id: id);
+        created = !_allEntries.any((item) => item.id == id);
       } else {
-        _allEntries = _allEntries
-            .map((item) => item.id == id ? saved : item)
-            .toList()
-          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        final result = await cardRepo.saveWordWithCards(entry, selected);
+        saved = result.entry;
+        created = result.created;
+      }
+      final id = saved.id!;
+      if (!_allEntries.any((item) => item.id == id)) {
+        _allEntries = [saved, ..._allEntries];
+        _refreshIndexes();
+      } else {
+        _replaceLocal(saved);
+      }
+      for (final card in selected) {
+        _addLinks(card, {id});
       }
       _dataVersion++;
-      _refreshTags();
-
-      final targetCardId = cardId ?? defaultCard?.id;
-      final cardRepo = _cardRepo;
-      if (cardRepo != null && targetCardId != null) {
-        await cardRepo.addWordToCard(targetCardId, id);
-        final ids = List<int>.of(_cardWords[targetCardId] ?? const []);
-        if (!ids.contains(id)) ids.add(id);
-        _cardWords[targetCardId] = ids;
-      }
       _error = null;
       _notifySafely();
-      return !existed;
+      return created;
     } catch (error) {
       _setError('保存失败，请重试');
       rethrow;
     }
   }
 
-  Future<void> updateEntry(WordEntry entry) async {
+  Future<void> updateEntry(WordEntry entry, {Set<int>? cardIds}) async {
     final id = entry.id;
     if (id == null) throw ArgumentError('编辑词条时必须提供 id');
     try {
-      final duplicate = _allEntries.firstWhere(
-        (item) => item.id != id && item.normalizedWord == entry.normalizedWord,
-        orElse: () => entry,
-      );
-      if (duplicate.id != id) {
+      final duplicate = findByWord(entry.word);
+      if (duplicate != null && duplicate.id != id) {
         throw DuplicateWordException(duplicate.word);
       }
-      final affected = await _repo.update(entry);
-      if (affected == 0) throw StateError('词条不存在：$id');
+      if (cardIds == null) {
+        final affected = await _repo.update(entry);
+        if (affected == 0) throw StateError('词条不存在：$id');
+      } else {
+        final repo = _cardRepo;
+        if (repo == null) throw StateError('卡片存储不可用');
+        final selected = cardIds.toSet();
+        await repo.saveWordWithCards(entry, selected);
+        _replaceLinks(id, selected);
+      }
       _replaceLocal(entry);
       _dataVersion++;
       _error = null;
@@ -191,7 +212,7 @@ class WordProvider extends ChangeNotifier {
           item.key: item.value.where((wordId) => wordId != id).toList(),
       };
       _dataVersion++;
-      _refreshTags();
+      _refreshIndexes();
       _error = null;
       _notifySafely();
     } catch (error) {
@@ -215,6 +236,7 @@ class WordProvider extends ChangeNotifier {
       if (affected == 0) throw StateError('词条不存在：$id');
       _replaceLocal(updated);
       _dataVersion++;
+      _error = null;
       _notifySafely();
     } catch (error) {
       _setError('更新掌握程度失败，请重试');
@@ -241,7 +263,7 @@ class WordProvider extends ChangeNotifier {
       _notifySafely();
       return card;
     } catch (error) {
-      _setError(error.toString());
+      _setError(cardErrorMessage(error));
       rethrow;
     }
   }
@@ -262,7 +284,7 @@ class WordProvider extends ChangeNotifier {
       _error = null;
       _notifySafely();
     } catch (error) {
-      _setError(error.toString());
+      _setError(cardErrorMessage(error));
       rethrow;
     }
   }
@@ -282,33 +304,66 @@ class WordProvider extends ChangeNotifier {
       _error = null;
       _notifySafely();
     } catch (error) {
-      _setError(error.toString());
+      _setError(cardErrorMessage(error));
       rethrow;
     }
   }
 
-  Future<void> addWordToCard(int cardId, int wordId) async {
+  Future<void> addWordToCard(int cardId, int wordId) =>
+      addWordsToCard(cardId, {wordId});
+
+  Future<void> addWordsToCard(int cardId, Set<int> wordIds) async {
     final repo = _cardRepo;
     if (repo == null) throw StateError('卡片存储不可用');
-    if (!_allEntries.any((entry) => entry.id == wordId)) {
+    if (wordIds.isEmpty) return;
+    final selected = wordIds.toSet();
+    if (!_allEntries.map((entry) => entry.id).toSet().containsAll(selected)) {
       throw StateError('词条不存在');
     }
     if (!_cards.any((card) => card.id == cardId)) {
       throw StateError('卡片不存在');
     }
     try {
-      await repo.addWordToCard(cardId, wordId);
-      final ids = List<int>.of(_cardWords[cardId] ?? const []);
-      if (!ids.contains(wordId)) {
-        ids.add(wordId);
-        _cardWords[cardId] = ids;
-        _dataVersion++;
-        _notifySafely();
-      }
+      await repo.addWordsToCard(cardId, selected);
+      _addLinks(cardId, selected);
+      _dataVersion++;
       _error = null;
+      _notifySafely();
     } catch (error) {
       _setError('加入卡片失败，请重试');
       rethrow;
+    }
+  }
+
+  Future<void> setCardsForWord(int wordId, Set<int> cardIds) async {
+    final repo = _cardRepo;
+    if (repo == null) throw StateError('卡片存储不可用');
+    final selected = cardIds.toSet();
+    try {
+      await repo.setCardsForWord(wordId, selected);
+      _replaceLinks(wordId, selected);
+      _dataVersion++;
+      _error = null;
+      _notifySafely();
+    } catch (_) {
+      _setError('卡片更新失败，请重试');
+      rethrow;
+    }
+  }
+
+  void _addLinks(int cardId, Set<int> wordIds) {
+    _cardWords[cardId] = {...?_cardWords[cardId], ...wordIds}.toList();
+  }
+
+  void _replaceLinks(int wordId, Set<int> selected) {
+    for (final card in _cards) {
+      final id = card.id!;
+      final ids = _cardWords[id] ?? const <int>[];
+      if (selected.contains(id)) {
+        if (!ids.contains(wordId)) _cardWords[id] = [...ids, wordId];
+      } else if (ids.contains(wordId)) {
+        _cardWords[id] = List.of(ids)..remove(wordId);
+      }
     }
   }
 
@@ -335,10 +390,20 @@ class WordProvider extends ChangeNotifier {
   }
 
   void _replaceLocal(WordEntry entry) {
-    _allEntries = _allEntries
-        .map((item) => item.id == entry.id ? entry : item)
-        .toList()
+    final index = _allEntries.indexWhere((item) => item.id == entry.id);
+    if (index < 0) return;
+    final previous = _allEntries[index];
+    _allEntries = List.of(_allEntries)
+      ..[index] = entry
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    // 复习只改变掌握度和更新时间，无需重新规范化整本词库。
+    if (previous.word != entry.word) _byWord.remove(previous.normalizedWord);
+    _byWord[entry.normalizedWord] = entry;
+    if (previous.tag != entry.tag) _refreshTags();
+  }
+
+  void _refreshIndexes() {
+    _byWord = {for (final entry in _allEntries) entry.normalizedWord: entry};
     _refreshTags();
   }
 
@@ -349,6 +414,7 @@ class WordProvider extends ChangeNotifier {
         .toSet()
         .toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (!_tags.contains(_selectedTag)) _selectedTag = null;
   }
 
   void _setError(String message) {

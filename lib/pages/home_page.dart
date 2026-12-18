@@ -27,7 +27,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
+    if (!UpdateService.isPreview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
+    }
   }
 
   Future<void> _checkForUpdate() async {
@@ -47,6 +49,19 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _addFromSearch(WordProvider vm) async {
+    FocusScope.of(context).unfocus();
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => EditPage(prefillWord: vm.keyword)),
+    );
+    if (!mounted || saved != true) return;
+    // 新词可能不满足原分类或关键词，保存后应能直接看到它。
+    _searchCtrl.clear();
+    vm.search('');
+    vm.filterTag(null);
+  }
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -59,6 +74,7 @@ class _HomePageState extends State<HomePage> {
     final entries = vm.entries;
     final all = vm.allEntries;
     final hasEntries = all.isNotEmpty;
+    final addSearch = entries.isEmpty && vm.keyword.isNotEmpty;
     final pending = all.where((entry) => entry.mastery < 5).length;
     final mastered = all.where((entry) => entry.mastery >= 5).length;
     final progress = all.isEmpty ? 0.0 : mastered / all.length;
@@ -67,7 +83,7 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('我的词本'),
+        title: const Text(UpdateService.isPreview ? '我的词本 · 预览' : '我的词本'),
         actions: [
           IconButton.filledTonal(
             icon: const Icon(Icons.auto_awesome_outlined),
@@ -135,6 +151,7 @@ class _HomePageState extends State<HomePage> {
         onRefresh: vm.load,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -157,6 +174,8 @@ class _HomePageState extends State<HomePage> {
               sliver: SliverToBoxAdapter(
                 child: TextField(
                   controller: _searchCtrl,
+                  // 键盘打开时，让搜索结果行的录入按钮也保持可见。
+                  scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 128),
                   onChanged: vm.search,
                   decoration: InputDecoration(
                     hintText: '搜索单词、意思或备注',
@@ -198,7 +217,12 @@ class _HomePageState extends State<HomePage> {
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: FilterChip(
-                        label: Text(tag),
+                        label: ConstrainedBox(
+                          constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(context).width * .65),
+                          child: Text(tag,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
                         selected: vm.selectedTag == tag,
                         onSelected: (_) => vm.filterTag(
                           vm.selectedTag == tag ? null : tag,
@@ -231,21 +255,39 @@ class _HomePageState extends State<HomePage> {
               sliver: SliverToBoxAdapter(
                 child: Row(
                   children: [
-                    Text(
-                      vm.selectedTag == null ? '全部词条' : '# ${vm.selectedTag}',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              vm.selectedTag == null
+                                  ? '全部词条'
+                                  : '# ${vm.selectedTag}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${entries.length}',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      '${entries.length}',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (entries.isNotEmpty)
+                    if (addSearch && !vm.loading)
+                      FilledButton.tonalIcon(
+                        onPressed: () => _addFromSearch(vm),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('把搜索词存为词条'),
+                      )
+                    else if (entries.isNotEmpty)
                       Text(
                         '最近更新',
                         style: theme.textTheme.labelMedium?.copyWith(
@@ -265,11 +307,8 @@ class _HomePageState extends State<HomePage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _EmptyState(
-                  filtered: hasEntries,
-                  onAdd: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const EditPage()),
-                  ),
+                  filtered: hasEntries || addSearch,
+                  onAdd: () => _addFromSearch(vm),
                 ),
               )
             else
@@ -297,7 +336,7 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
-      floatingActionButton: entries.isEmpty && !vm.loading
+      floatingActionButton: vm.loading || entries.isEmpty
           ? null
           : FloatingActionButton.extended(
               onPressed: () => Navigator.push(
@@ -426,7 +465,10 @@ class _EmptyState extends StatelessWidget {
   final bool filtered;
   final VoidCallback onAdd;
 
-  const _EmptyState({required this.filtered, required this.onAdd});
+  const _EmptyState({
+    required this.filtered,
+    required this.onAdd,
+  });
 
   @override
   Widget build(BuildContext context) {
