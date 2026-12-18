@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../data/settings_service.dart';
+import '../services/update_service.dart';
+import '../widgets/update_dialog.dart';
 
 /// 设置页：配置 DeepSeek API 密钥和默认翻译方式。
 class SettingsPage extends StatefulWidget {
@@ -15,6 +18,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _obscure = true;
   bool _saving = false;
   bool _loading = true;
+  bool _checkingUpdate = false;
+  String? _currentVersion;
   String? _loadError;
 
   @override
@@ -31,10 +36,12 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final key = await SettingsService.getApiKey();
       final mode = await SettingsService.getMode();
+      final package = await PackageInfo.fromPlatform();
       if (!mounted) return;
       setState(() {
         _keyCtrl.text = key;
         _mode = mode;
+        _currentVersion = '${package.version} (${package.buildNumber})';
       });
     } catch (_) {
       if (mounted) {
@@ -67,6 +74,31 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _checkForUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final info = await UpdateService.fetchLatest();
+      final currentCode = await UpdateService.currentVersionCode();
+      if (!mounted) return;
+      if (info.isNewerThan(currentCode)) {
+        await showAppUpdateDialog(context, info);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前已是最新版本')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('检查更新失败，请检查网络后重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
   @override
   void dispose() {
     _keyCtrl.dispose();
@@ -76,7 +108,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('翻译设置')),
+      appBar: AppBar(title: const Text('设置')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -152,6 +184,24 @@ class _SettingsPageState extends State<SettingsPage> {
                   const Text('4. 把密钥粘贴到上方输入框'),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.system_update_alt_rounded),
+              title: const Text('应用更新'),
+              subtitle: Text('当前版本：${_currentVersion ?? '读取中…'}'),
+              trailing: _checkingUpdate
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : TextButton(
+                      onPressed: _checkForUpdate,
+                      child: const Text('检查更新'),
+                    ),
             ),
           ),
           const SizedBox(height: 24),

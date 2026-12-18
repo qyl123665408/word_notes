@@ -44,6 +44,68 @@ jobs:
             rm test/widget_test.dart
           fi
 
+      - name: 配置应用内更新
+        run: python3 tool/configure_android_update.py
+
+      - name: 配置固定 Release 签名
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?缺少 ANDROID_KEYSTORE_BASE64}"
+          : "${ANDROID_STORE_PASSWORD:?缺少 ANDROID_STORE_PASSWORD}"
+          : "${ANDROID_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD}"
+          : "${ANDROID_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS}"
+          python3 - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          android = Path("android")
+          keystore = android / "app" / "upload-keystore.jks"
+          keystore.write_bytes(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"]))
+          (android / "key.properties").write_text(
+              "storePassword=" + os.environ["ANDROID_STORE_PASSWORD"] + "\n"
+              "keyPassword=" + os.environ["ANDROID_KEY_PASSWORD"] + "\n"
+              "keyAlias=" + os.environ["ANDROID_KEY_ALIAS"] + "\n"
+              "storeFile=upload-keystore.jks\n",
+              encoding="utf-8",
+          )
+
+          gradle = android / "app" / "build.gradle"
+          text = gradle.read_text(encoding="utf-8")
+          if "def keystoreProperties = new Properties()" not in text:
+              text = (
+                  "def keystoreProperties = new Properties()\n"
+                  "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                  "if (keystorePropertiesFile.exists()) {\n"
+                  "    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }\n"
+                  "}\n\n"
+                  + text
+              )
+          if "signingConfigs {" not in text:
+              text = text.replace(
+                  "    buildTypes {",
+                  "    signingConfigs {\n"
+                  "        release {\n"
+                  "            keyAlias = keystoreProperties['keyAlias']\n"
+                  "            keyPassword = keystoreProperties['keyPassword']\n"
+                  "            storeFile = keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n"
+                  "            storePassword = keystoreProperties['storePassword']\n"
+                  "        }\n"
+                  "    }\n\n"
+                  "    buildTypes {",
+              )
+          if "signingConfig signingConfigs.release" not in text:
+              text = text.replace(
+                  "signingConfig = signingConfigs.debug",
+                  "signingConfig signingConfigs.release",
+              )
+          gradle.write_text(text, encoding="utf-8")
+          PY
+
       - name: 静态分析
         run: flutter analyze
 
@@ -71,17 +133,50 @@ jobs:
       - name: 打包 release APK
         run: flutter build apk --release
 
+      - name: 生成版本信息
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"^version:\s*([0-9.]+)\+([0-9]+)", pubspec, re.MULTILINE)
+          if not match:
+              raise SystemExit("pubspec.yaml 版本格式错误")
+          version_name, version_code = match.groups()
+          apk = Path("build/app/outputs/flutter-apk/app-release.apk")
+          info = {
+              "versionName": version_name,
+              "versionCode": int(version_code),
+              "tag": os.environ["GITHUB_REF_NAME"],
+              "apkUrl": (
+                  f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/releases/download/{os.environ['GITHUB_REF_NAME']}/app-release.apk"
+              ),
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "notes": "优化界面并新增应用内更新",
+          }
+          Path("build/app/outputs/flutter-apk/version.json").write_text(
+              json.dumps(info, ensure_ascii=False, indent=2),
+              encoding="utf-8",
+          )
+          PY
+
       - name: 发布正式 APK 到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
-          ASSET="word-notes-${GITHUB_REF_NAME}.apk"
+          VERSION_JSON="build/app/outputs/flutter-apk/version.json"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$APK#$ASSET" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$APK" "$VERSION_JSON" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$APK#$ASSET" \
+            gh release create "$GITHUB_REF_NAME" "$APK" "$VERSION_JSON" \
               --title "我的词本 ${GITHUB_REF_NAME}" \
               --generate-notes
           fi

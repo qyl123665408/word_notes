@@ -67,18 +67,26 @@ GitHub Actions 在打包 APK 前会自动执行以上检查；检查失败时不
 
 ### 正式版本发布
 
-1. 更新 `pubspec.yaml` 中的版本号，例如 `1.0.2+3`。
+1. 更新 `pubspec.yaml` 中的版本号，例如 `1.0.3+4`。
 2. 提交代码并推送版本标签，例如：
 
    ```bash
-   git tag v1.0.2
-   git push origin v1.0.2
+   git tag v1.0.3
+   git push origin v1.0.3
    ```
 
-3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、构建 APK，并自动创建 GitHub Release。
-4. 打开仓库 **Releases** 页面，下载对应版本的 `app-release.apk`。
+3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、使用固定 Release 密钥签名构建 APK，并自动创建 GitHub Release。
+4. Release 同时上传 `app-release.apk` 和 `version.json`。App 会读取最新 Release 的 `version.json` 判断更新，下载 APK 校验 SHA-256 后调用系统安装器。
+5. 打开仓库 **Releases** 页面，下载对应版本的 `app-release.apk`。
 
-Release 附件默认持续保留，直到手动删除。私有仓库的 Release 需要登录 GitHub 后才能下载。
+Release 附件默认持续保留，直到手动删除。仓库已设为公开，Release 可匿名访问。
+
+### 签名与应用内更新
+
+- GitHub Actions Secrets 中保存固定签名密钥：`ANDROID_KEYSTORE_BASE64`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`、`ANDROID_KEY_ALIAS`。
+- 所有正式版本必须使用同一把密钥签名，否则 Android 会拒绝覆盖安装。
+- 应用启动时会自动检查更新；也可以在「翻译设置 → 应用更新」中手动检查。
+- Android 8.0 及以上需要用户允许“安装未知应用”，最后一步由系统安装器确认。
 
 ### 测试构建
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/word_provider.dart';
+import '../services/update_service.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/word_card.dart';
 import 'edit_page.dart';
 import 'detail_page.dart';
@@ -18,6 +20,30 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _searchCtrl = TextEditingController();
+  bool _checkingUpdate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (_checkingUpdate) return;
+    _checkingUpdate = true;
+    try {
+      final info = await UpdateService.fetchLatest();
+      final currentCode = await UpdateService.currentVersionCode();
+      if (!mounted || !info.isNewerThan(currentCode)) return;
+      if (await UpdateService.wasPrompted(info.tag)) return;
+      if (!mounted) return;
+      await showAppUpdateDialog(context, info);
+    } catch (_) {
+      // 自动检查更新失败时保持安静，用户仍可在设置页手动重试。
+    } finally {
+      _checkingUpdate = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -59,7 +85,7 @@ class _HomePageState extends State<HomePage> {
           ),
           IconButton.filledTonal(
             icon: const Icon(Icons.settings_rounded),
-            tooltip: '翻译设置',
+            tooltip: '设置',
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const SettingsPage()),

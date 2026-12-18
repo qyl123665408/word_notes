@@ -1,7 +1,7 @@
 name: word_notes
 description: 个人生词与缩写速记本
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -16,6 +16,9 @@ dependencies:
   webview_flutter: ^4.8.0
   http: ^1.2.0
   shared_preferences: ^2.3.0
+  path_provider: ^2.1.3
+  package_info_plus: ^8.0.0
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:
