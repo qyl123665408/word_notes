@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,16 +15,39 @@ import 'edit_page.dart';
 import 'review_page.dart';
 
 /// 卡片管理页：卡片是总词库的视图，同一单词可以属于多张卡片。
-class CardsPage extends StatelessWidget {
+class CardsPage extends StatefulWidget {
   const CardsPage({super.key});
 
-  Future<void> _createCard(BuildContext context) async {
+  @override
+  State<CardsPage> createState() => _CardsPageState();
+}
+
+class _CardsPageState extends State<CardsPage> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _createCard() async {
     final name = await _showNameDialog(context);
-    if (name == null || !context.mounted) return;
+    if (name == null || !mounted) return;
     try {
       await context.read<WordProvider>().createCard(name);
+      // 新卡片排在末尾，等网格重新布局后再滚动到它的位置。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final position = _scrollController.position;
+        if (position.extentAfter > 0) {
+          _scrollController.animateTo(position.maxScrollExtent,
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOut);
+        }
+      });
     } catch (error) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(WordProvider.cardErrorMessage(error))),
         );
@@ -81,25 +106,52 @@ class CardsPage extends StatelessWidget {
     final vm = context.watch<WordProvider>();
     final cards = vm.cards;
     final inset = notebookInset(context);
-    final width = MediaQuery.sizeOf(context).width - inset * 2;
+    final padding = MediaQuery.paddingOf(context);
+    final left = math.max(inset, padding.left);
+    final right = math.max(inset, padding.right);
+    final width = MediaQuery.sizeOf(context).width - left - right;
     final scale = MediaQuery.textScalerOf(context);
-    final columns = (width / scale.scale(245)).floor().clamp(1, 3);
-    final coverHeight = (width / columns * .34).clamp(84.0, 118.0);
+    const gap = 12.0;
+    final minWidth = _CardTile.minWidth(scale);
+    final columns = ((width + gap) / (minWidth + gap)).floor().clamp(1, 3);
+    final tileWidth = (width - (columns - 1) * gap) / columns;
+    final colors = Theme.of(context).colorScheme;
+    final create = vm.loading ? null : _createCard;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('学习卡片'),
         actions: [
-          IconButton(
-            tooltip: '新建卡片',
-            icon: const Icon(Icons.add_rounded),
-            onPressed: vm.loading ? null : () => _createCard(context),
-          ),
+          if (width < 120 + scale.scale(20) * 6)
+            IconButton(
+              tooltip: '新建卡片',
+              icon: const Icon(Icons.add_rounded),
+              onPressed: create,
+            )
+          else
+            Padding(
+              padding: EdgeInsets.only(right: inset),
+              child: Tooltip(
+                message: '新建卡片',
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.onPrimaryContainer,
+                    backgroundColor: colors.primaryContainer,
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: create,
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text('新建'),
+                ),
+              ),
+            ),
         ],
       ),
       body: vm.loading
           ? const Center(child: CircularProgressIndicator())
           : CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 if (vm.error != null)
                   SliverToBoxAdapter(
@@ -113,26 +165,23 @@ class CardsPage extends StatelessWidget {
                     ),
                   ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(inset, 12, inset,
-                      20 + MediaQuery.paddingOf(context).bottom),
+                  padding:
+                      EdgeInsets.fromLTRB(left, 12, right, 20 + padding.bottom),
                   sliver: SliverGrid.builder(
+                    // 屏幕外增删卡片时也需重新计算网格的滚动范围。
+                    key: ValueKey(cards.length),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      mainAxisExtent: coverHeight +
-                          32 +
-                          scale.scale(19) * 1.35 +
-                          scale.scale(14) * 1.45,
+                      crossAxisSpacing: gap,
+                      mainAxisSpacing: 8,
+                      mainAxisExtent: _CardTile.height(scale),
                     ),
-                    itemCount: cards.length + 1,
+                    itemCount: cards.length,
                     itemBuilder: (context, index) {
-                      if (index == cards.length) {
-                        return _NewCardTile(onTap: () => _createCard(context));
-                      }
                       final card = cards[index];
                       return _CardTile(
                         card: card,
+                        showCover: tileWidth >= minWidth,
                         count: vm.cardWordCount(card.id!),
                         onTap: () => Navigator.push(
                             context,
@@ -156,6 +205,7 @@ class CardsPage extends StatelessWidget {
 class _CardTile extends StatelessWidget {
   final StudyCard card;
   final int count;
+  final bool showCover;
   final VoidCallback onTap;
   final VoidCallback onRename;
   final VoidCallback? onDelete;
@@ -163,119 +213,109 @@ class _CardTile extends StatelessWidget {
   const _CardTile({
     required this.card,
     required this.count,
+    required this.showCover,
     required this.onTap,
     required this.onRename,
     this.onDelete,
   });
 
+  static const _titleSize = 16.0;
+  static const _countSize = 13.0;
+  static const _titleHeight = 1.3;
+  static const _countHeight = 1.35;
+
+  // 封面、边距和菜单之外，至少留出六个汉字的宽度。空间不足时先收起封面。
+  static double minWidth(TextScaler scale) => 152 + scale.scale(_titleSize) * 6;
+
+  static double height(TextScaler scale) => math.max(
+      64.0,
+      20 +
+          scale.scale(_titleSize) * _titleHeight +
+          scale.scale(_countSize) * _countHeight);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final subtitle = theme.textTheme.bodySmall?.copyWith(
+        fontSize: _countSize,
+        height: _countHeight,
+        color: colors.onSurfaceVariant);
     return Card(
+      semanticContainer: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant, width: .7),
+      ),
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Expanded(
-              child: LakeScene(
-                coverIndex: card.isDefault ? 0 : card.id! - 1,
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: card.isDefault
-                      ? Container(
-                          margin: const EdgeInsets.all(12),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow.withOpacity(.94),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text('默认卡片',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w600,
-                              )),
-                        )
-                      : null,
+            if (showCover) ...[
+              const SizedBox(width: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: LakeScene(
+                  coverIndex: card.isDefault ? 0 : card.id! - 1,
+                  child: const SizedBox(width: 80, height: 44),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 4, 14),
-              child: Row(
+            ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text(card.name,
+                  Tooltip(
+                    message: card.name,
+                    excludeFromSemantics: true,
+                    child: Text(card.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: _titleSize,
+                            letterSpacing: 0,
+                            height: _titleHeight)),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text('$count 个词条',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
-                                height: 1.3)),
-                        const SizedBox(height: 5),
-                        Text('$count 个词条',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant, height: 1.4)),
-                      ])),
-                  PopupMenuButton<String>(
-                    tooltip: '卡片操作',
-                    icon: const Icon(Icons.more_horiz_rounded),
-                    onSelected: (value) {
-                      if (value == 'rename') onRename();
-                      if (value == 'delete') onDelete?.call();
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(value: 'rename', child: Text('重命名')),
-                      if (onDelete != null)
-                        const PopupMenuItem(
-                            value: 'delete', child: Text('删除卡片')),
+                            style: subtitle),
+                      ),
+                      if (card.isDefault) ...[
+                        const SizedBox(width: 8),
+                        Text('默认',
+                            style: subtitle?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.primary)),
+                      ],
                     ],
                   ),
                 ],
               ),
             ),
+            PopupMenuButton<String>(
+              tooltip: '卡片操作',
+              icon: Icon(Icons.more_horiz_rounded,
+                  color: colors.onSurfaceVariant),
+              onSelected: (value) {
+                if (value == 'rename') onRename();
+                if (value == 'delete') onDelete?.call();
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'rename', child: Text('重命名')),
+                if (onDelete != null)
+                  const PopupMenuItem(value: 'delete', child: Text('删除卡片')),
+              ],
+            ),
+            const SizedBox(width: 2),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NewCardTile extends StatelessWidget {
-  final VoidCallback onTap;
-  const _NewCardTile({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      color: colors.surfaceContainer,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          alignment: Alignment.center,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add_rounded, color: colors.primary, size: 28),
-              const SizedBox(height: 8),
-              Text(
-                '新建卡片',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ],
-          ),
         ),
       ),
     );

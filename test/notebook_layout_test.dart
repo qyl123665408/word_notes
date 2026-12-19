@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -12,6 +13,7 @@ import 'package:word_notes/pages/home_page.dart';
 import 'package:word_notes/pages/review_page.dart';
 import 'package:word_notes/pages/stats_page.dart';
 import 'package:word_notes/providers/word_provider.dart';
+import 'package:word_notes/widgets/lake_scene.dart';
 import 'package:word_notes/widgets/word_card.dart';
 
 void main() {
@@ -43,10 +45,11 @@ void main() {
     Size size = tablet,
     Brightness brightness = Brightness.light,
     double scale = 1,
+    FakeViewPadding padding = const FakeViewPadding(top: 39, bottom: 48),
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
-    tester.view.padding = const FakeViewPadding(top: 39, bottom: 48);
+    tester.view.padding = padding;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: vm,
@@ -158,7 +161,7 @@ void main() {
     expect(find.byType(EditPage), findsOneWidget);
   });
 
-  testWidgets('卡片封面在平板上并排，缩到手机宽度后改为单列并保留菜单', (tester) async {
+  testWidgets('学习卡片在平板上并排，缩到手机宽度后改为单列并保留菜单', (tester) async {
     await vm.createCard('旅行英语');
     await show(tester, const CardsPage());
     final first = find.text(vm.defaultCard!.name);
@@ -175,6 +178,133 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('重命名'), findsOneWidget);
     expect(find.text('删除卡片'), findsOneWidget);
+  });
+
+  testWidgets('紧凑卡片首屏在手机显示十张，平板竖屏显示二十四张，横屏分三列', (tester) async {
+    const title = '雅思核心词汇';
+    await vm.createCard(title);
+    for (int i = 3; i <= 32; i++) {
+      await vm.createCard('卡片$i');
+    }
+    const mobile = Size(390, 844);
+    await show(tester, const CardsPage(),
+        size: mobile, padding: const FakeViewPadding(top: 24, bottom: 20));
+    final tiles = find.byType(Card);
+    expect(tester.getSize(tiles.first).height, lessThanOrEqualTo(64));
+    expect(tester.getRect(tiles.at(9)).bottom,
+        lessThanOrEqualTo(mobile.height - 20));
+    expect(find.text('卡片10').hitTestable(), findsOneWidget);
+    expect(
+        tester.getSize(find.byType(PopupMenuButton<String>).first).shortestSide,
+        greaterThanOrEqualTo(48));
+
+    tester.view.physicalSize = const Size(540, 760);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tiles.at(1)).top, tester.getRect(tiles.first).top);
+    expect(
+        tester
+            .renderObject<RenderParagraph>(find.text(title))
+            .didExceedMaxLines,
+        isFalse);
+
+    tester.view.physicalSize = tablet;
+    tester.view.padding = const FakeViewPadding(top: 39, bottom: 48);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tiles.at(23)).bottom,
+        lessThanOrEqualTo(tablet.height - 48));
+    expect(find.text('卡片24').hitTestable(), findsOneWidget);
+    expect(tester.getRect(tiles.at(2)).top,
+        greaterThan(tester.getRect(tiles.first).bottom));
+
+    tester.view.physicalSize = const Size(1024, 640);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tiles.at(2)).top, tester.getRect(tiles.first).top);
+    expect(tester.getRect(tiles.at(3)).top,
+        greaterThan(tester.getRect(tiles.first).bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('新建入口固定在顶栏，保存后显示末尾新卡并可直接进入', (tester) async {
+    for (int i = 0; i < 32; i++) {
+      await vm.createCard('卡片$i');
+    }
+    await show(tester, const CardsPage(), size: phone);
+    final add = find.byTooltip('新建卡片');
+    expect(find.descendant(of: find.byType(AppBar), matching: add),
+        findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '新建的旅行卡');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(vm.cards.last.name, '新建的旅行卡');
+    final created = find.text('新建的旅行卡');
+    expect(created.hitTestable(), findsOneWidget);
+    expect(find.text('新建卡片'), findsNothing);
+    expect(add.hitTestable(), findsOneWidget);
+    expect(tester.getRect(find.byType(Card).last).bottom,
+        lessThanOrEqualTo(phone.height - 48));
+    await tester.tap(created);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CardDetailPage>(find.byType(CardDetailPage)).cardId,
+        vm.cards.last.id);
+    expect(find.text('这张卡片还没有词条'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(created.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('窄屏两倍字号收起封面，长按看全名，默认卡片不可删除', (tester) async {
+    const name = '长卡名用于测试极窄屏幕上的文字省略和长按查看功能';
+    await vm.createCard(name);
+    await show(tester, const CardsPage(),
+        size: phone, scale: 2, brightness: Brightness.dark);
+    expect(find.byType(Card), findsNWidgets(2));
+    expect(find.byType(LakeScene), findsNothing);
+    expect(find.byTooltip('新建卡片').hitTestable(), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget);
+    expect(tester.getSize(find.byType(Card).first).height, greaterThan(64));
+    expect(
+        tester.widget<Text>(find.text(name)).overflow, TextOverflow.ellipsis);
+    await tester.longPress(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text(name, findRichText: true), findsNWidgets(2));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    // 在图标外沿点击也应打开菜单，不能误入卡片详情。
+    await tester.tapAt(
+        tester.getCenter(find.byTooltip('卡片操作').first) + const Offset(20, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('重命名'), findsOneWidget);
+    expect(find.text('删除卡片'), findsNothing);
+    expect(find.byType(CardDetailPage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('缩略图打开对应卡片，返回后更新词条数，删除卡片保留词条', (tester) async {
+    final card = await vm.createCard('旅行');
+    await vm.add(entry('lake'), cardIds: {card.id!});
+    await show(tester, const CardsPage());
+    expect(find.text('1 个词条'), findsOneWidget);
+    await tester.tap(find.byType(LakeScene).last);
+    await tester.pumpAndSettle();
+    expect(find.text('lake'), findsOneWidget);
+    await vm.add(entry('mountain'), cardIds: {card.id!});
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('2 个词条'), findsOneWidget);
+    await tester.tap(find.byTooltip('卡片操作').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除卡片'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('旅行'), findsNothing);
+    expect(find.byType(Card), findsOneWidget);
+    expect(vm.allEntries, hasLength(2));
   });
 
   testWidgets('深色大字复习支持长词滚动、翻面、评分和完成状态', (tester) async {
