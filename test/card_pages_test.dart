@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -10,6 +11,7 @@ import 'package:word_notes/pages/detail_page.dart';
 import 'package:word_notes/pages/edit_page.dart';
 import 'package:word_notes/pages/home_page.dart';
 import 'package:word_notes/providers/word_provider.dart';
+import 'package:word_notes/widgets/word_card.dart';
 
 const tcp = WordEntry(
   word: 'TCP',
@@ -158,6 +160,156 @@ void main() {
     expect(tester.getRect(find.text('3/5')).right, lessThan(320));
   });
 
+  testWidgets('首页纵向空间留给词条，滚动后仍可添加，返回时位置不变', (tester) async {
+    screen(tester, const Size(390, 844));
+    for (var i = 0; i < 20; i++) {
+      await vm.add(tcp.copyWith(
+        word: 'protocol $i',
+        meaning: '第 $i 条释义\n更多释义' * 5,
+        tag: '网络',
+      ));
+    }
+    await openPage(tester, const HomePage());
+    final rows = find.byType(WordCard);
+    expect(tester.getSize(rows.first).height, lessThanOrEqualTo(68));
+    expect(tester.getRect(rows.at(6)).bottom, lessThanOrEqualTo(844));
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, -510));
+    await tester.pumpAndSettle();
+    expect(find.text('添加词条').hitTestable(), findsOneWidget);
+    final visible = rows.hitTestable().at(1);
+    final top = tester.getTopLeft(visible).dy;
+    final word = tester.widget<WordCard>(visible).entry.word;
+    await tester.tap(visible);
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPage), findsOneWidget);
+    expect(find.text(word), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(visible).dy, closeTo(top, 0.1));
+    expect(tester.widget<WordCard>(visible).entry.word, word);
+    await tap(tester, '添加词条');
+    expect(find.byType(EditPage), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'gateway');
+    await tester.enterText(find.byType(TextField).at(1), '网关');
+    await submit(tester, '保存');
+    expect(find.text('gateway').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('紧凑摘要只占两行，点开能读完整单词、释义、例句与备注', (tester) async {
+    screen(tester, const Size(320, 640));
+    final entry = vm.allEntries.single.copyWith(
+      word: 'a very long expression with many words',
+      meaning: '很长的第一条释义，包含多处解释与说明\n第二条释义不能丢失',
+      example: 'A long example with context.',
+      note: '完整备注',
+      tag: '长分类名称' * 8,
+    );
+    await vm.updateEntry(entry);
+    await openPage(tester, const HomePage());
+    final row = find.byType(WordCard);
+    expect(tester.getSize(row).height, lessThanOrEqualTo(68));
+    expect(find.text(entry.example), findsNothing);
+    expect(find.text(entry.note), findsNothing);
+    expect(find.textContaining('第二条释义'), findsNothing);
+    expect(tester.widget<Text>(find.text(entry.word)).maxLines, 1);
+    expect(tester.widget<Text>(find.textContaining('第一条释义')).maxLines, 1);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('词条详情'), findsOneWidget);
+    for (final full in [
+      entry.word,
+      entry.meaning,
+      entry.note,
+      entry.example,
+      entry.tag
+    ]) {
+      await tester.ensureVisible(find.text(full));
+      expect(tester.widget<Text>(find.text(full)).maxLines, isNull);
+    }
+    expect(find.text('掌握程度 3/5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('学习卡片与首页共用紧凑词条，点移除不会进入详情也不会删词', (tester) async {
+    screen(tester, const Size(320, 640));
+    await openPage(tester, CardDetailPage(cardId: vm.defaultCard!.id!));
+    final row = find.byType(WordCard);
+    expect(tester.getSize(row).height, lessThanOrEqualTo(68));
+    expect(find.byTooltip('播放美式发音').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('TCP'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPage), findsOneWidget);
+    expect(find.text('三次握手'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('从卡片移除'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPage), findsNothing);
+    await tap(tester, '移除');
+    expect(vm.allEntries.single.word, 'TCP');
+    expect(row, findsNothing);
+  });
+
+  testWidgets('平板宽度让单词和释义并排，并保持发音按钮的触控面积', (tester) async {
+    screen(tester, const Size(800, 1080));
+    await openPage(tester, const HomePage());
+    expect(tester.getSize(find.byType(WordCard)).height, lessThanOrEqualTo(56));
+    expect(tester.getCenter(find.text('TCP')).dy,
+        closeTo(tester.getCenter(find.text(tcp.meaning)).dy, 2));
+    final voice = find.ancestor(
+      of: find.byTooltip('播放美式发音'),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.getSize(voice).shortestSide, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('点发音按钮边缘也能单独朗读，不跳转到详情', (tester) async {
+    screen(tester, const Size(320, 640));
+    final spoken = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter_tts'),
+      (call) async {
+        if (call.method == 'getVoices') return <dynamic>[];
+        if (call.method == 'speak') spoken.add(call.arguments as String);
+        return 1;
+      },
+    );
+    await openPage(tester, const HomePage());
+    final center = tester.getCenter(find.byTooltip('播放美式发音'));
+    await tester.tapAt(center + const Offset(-21, 0));
+    await tester.pumpAndSettle();
+    expect(spoken, ['TCP']);
+    expect(find.byType(DetailPage), findsNothing);
+    await tester.tapAt(center + const Offset(-28, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPage), findsOneWidget);
+    expect(spoken, ['TCP']);
+  });
+
+  testWidgets('按备注找到词条再返回，保留标签和关键词且键盘不重新弹出', (tester) async {
+    screen(tester, const Size(360, 740));
+    await vm.updateEntry(vm.allEntries.single.copyWith(tag: '协议'));
+    await vm
+        .add(tcp.copyWith(word: 'DNS', meaning: '域名系统', note: '', tag: '协议'));
+    await openPage(tester, const HomePage());
+    await tap(tester, '协议');
+    await tester.enterText(find.byType(TextField), '三次握手');
+    await tester.pumpAndSettle();
+    expect(find.text('DNS'), findsNothing);
+    await tester.tap(find.byType(WordCard));
+    await tester.pumpAndSettle();
+    expect(find.text('三次握手'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(vm.selectedTag, '协议');
+    expect(vm.keyword, '三次握手');
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('TCP'), findsOneWidget);
+    expect(find.text('DNS'), findsNothing);
+  });
+
   testWidgets('搜索无结果时可直接录入，取消时保留筛选，保存后显示新词', (tester) async {
     screen(tester, const Size(320, 720));
     await vm.updateEntry(vm.allEntries.single.copyWith(tag: '网络'));
@@ -185,6 +337,45 @@ void main() {
     expect(vm.entries.first.word, 'apple');
     expect(vm.entriesForCard(vm.defaultCard!.id!), hasLength(2));
     expect(find.text('apple'), findsOneWidget);
+  });
+
+  testWidgets('窄屏弹出键盘后第一条搜索结果完整可见', (tester) async {
+    screen(tester, const Size(320, 640));
+    tester.view.padding = const FakeViewPadding(top: 24);
+    await vm.updateEntry(vm.allEntries.single.copyWith(tag: '网络'));
+    await openPage(tester, const HomePage());
+    await tester.showKeyboard(find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'tcp');
+    await tester.pumpAndSettle();
+    final first = tester.getRect(find.byType(WordCard));
+    expect(first.bottom, lessThanOrEqualTo(340));
+    expect(first.top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(TextField)).bottom));
+    await tester.tap(find.text('TCP'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手机放大字体时摘要行自适应高度，详情可读完整标签与卡片名', (tester) async {
+    screen(tester, const Size(320, 680));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final entry = vm.allEntries.single.copyWith(tag: '协议分类' * 6);
+    final card = await vm.createCard('计算机网络通信' * 4);
+    await vm.updateEntry(entry);
+    await vm.setCardsForWord(entry.id!, {card.id!});
+    await openPage(tester, const HomePage());
+    expect(tester.getSize(find.byType(WordCard)).height, greaterThan(60));
+    expect(find.text('3/5').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('TCP'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(card.name));
+    expect(tester.getSize(find.text(card.name)).height, greaterThan(48));
+    expect(tester.getSize(find.text(entry.tag)).height, greaterThan(48));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('卡片较多时可以筛选并跨搜索多选', (tester) async {

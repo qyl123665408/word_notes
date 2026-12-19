@@ -90,11 +90,20 @@ class DetailPage extends StatelessWidget {
     );
     final id = current.id;
     final memberships = context.select<WordProvider, List<String>>(
-      (vm) => vm.cardsForWord(current.id!).map((card) => card.name).toList(),
+      (vm) => id == null
+          ? const []
+          : vm.cardsForWord(id).map((card) => card.name).toList(),
+    );
+    final theme = Theme.of(context);
+    final metadata = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text(current.word),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('词条详情'),
+        ),
         actions: [
           IconButton(
             tooltip: '问 AI',
@@ -121,72 +130,125 @@ class DetailPage extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  current.word,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-              ),
-              PronunciationButton(word: current.word),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              Chip(label: Text(current.type)),
-              if (current.tag.isNotEmpty) Chip(label: Text(current.tag)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (memberships.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final name in memberships)
-                  Chip(
-                    avatar: const Icon(Icons.style_rounded, size: 16),
-                    label: Text(name),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: SelectionArea(
+                        child: Text(
+                          current.word,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    PronunciationButton(word: current.word),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    if (current.type.isNotEmpty)
+                      Text(current.type, style: metadata),
+                    Text('掌握程度 ${current.mastery}/5', style: metadata),
+                  ],
+                ),
+                _EntrySection(title: '意思', text: current.meaning),
+                if (current.example.isNotEmpty)
+                  _EntrySection(title: '例句', text: current.example),
+                if (current.note.isNotEmpty)
+                  _EntrySection(title: '备注', text: current.note),
+                const SizedBox(height: 24),
+                const Divider(),
+                const SizedBox(height: 16),
+                if (current.tag.isNotEmpty) ...[
+                  Text('分类标签', style: metadata),
+                  const SizedBox(height: 4),
+                  Text(current.tag),
+                  const SizedBox(height: 16),
+                ],
+                Text('所属卡片', style: metadata),
+                const SizedBox(height: 8),
+                if (memberships.isEmpty)
+                  const Text('仅存总词库')
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final name in memberships)
+                        Container(
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(name),
+                        ),
+                    ],
                   ),
+                TextButton.icon(
+                  onPressed:
+                      id == null ? null : () => _manageCards(context, current),
+                  icon: const Icon(Icons.playlist_add_rounded),
+                  label: const Text('管理所属卡片'),
+                ),
+                const SizedBox(height: 12),
+                Text('创建于 ${_createdDate(current)}', style: metadata),
               ],
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed:
-                  id == null ? null : () => _manageCards(context, current),
-              icon: const Icon(Icons.playlist_add_rounded),
-              label: const Text('管理所属卡片'),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EntrySection extends StatelessWidget {
+  final String title;
+  final String text;
+
+  const _EntrySection({required this.title, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
-          Text('意思', style: Theme.of(context).textTheme.titleMedium),
-          Text(current.meaning),
-          if (current.note.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('备注', style: Theme.of(context).textTheme.titleMedium),
-            Text(current.note),
-          ],
-          if (current.example.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('例句', style: Theme.of(context).textTheme.titleMedium),
-            Text(current.example),
-          ],
-          const SizedBox(height: 20),
-          Text(
-            '掌握程度 ${current.mastery}/5',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 32),
-          Text(
-            '创建于 ${_createdDate(current)}',
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 4),
+          SelectionArea(
+            child: Text(text,
+                style: theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
           ),
         ],
       ),

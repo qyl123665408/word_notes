@@ -5,11 +5,13 @@ import '../services/pronunciation_service.dart';
 class PronunciationButton extends StatefulWidget {
   final String word;
   final IconData icon;
+  final bool tonal;
 
   const PronunciationButton({
     super.key,
     required this.word,
     this.icon = Icons.volume_up_rounded,
+    this.tonal = true,
   });
 
   @override
@@ -43,16 +45,27 @@ class _PronunciationButtonState extends State<PronunciationButton> {
 
   @override
   Widget build(BuildContext context) {
+    final icon = SizedBox.square(
+      dimension: 20,
+      child: _speaking
+          ? const CircularProgressIndicator(strokeWidth: 2)
+          : Icon(widget.icon, size: 20),
+    );
+    if (!widget.tonal) {
+      return SizedBox.square(
+        dimension: 48,
+        child: IconButton(
+          tooltip: '播放美式发音',
+          color: Theme.of(context).colorScheme.primary,
+          onPressed: _speaking ? null : _speak,
+          icon: icon,
+        ),
+      );
+    }
     return IconButton.filledTonal(
       tooltip: '播放美式发音',
       onPressed: _speaking ? null : _speak,
-      icon: SizedBox(
-        width: 20,
-        height: 20,
-        child: _speaking
-            ? const CircularProgressIndicator(strokeWidth: 2)
-            : Icon(widget.icon, size: 20),
-      ),
+      icon: icon,
     );
   }
 }
