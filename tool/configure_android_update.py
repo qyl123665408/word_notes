@@ -8,6 +8,7 @@ if not manifest.exists():
     raise SystemExit("AndroidManifest.xml not found; run flutter create first")
 
 text = manifest.read_text(encoding="utf-8")
+text = text.replace('android:label="word_notes"', 'android:label="我的词本"', 1)
 permission = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
 if "android.permission.REQUEST_INSTALL_PACKAGES" not in text:
     text = text.replace(

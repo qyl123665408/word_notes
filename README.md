@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-- 正式版本为 `v1.1.0`（`1.1.0+5`）。正式 APK 已在验收平板覆盖安装并通过最终冒烟测试，安装后的文件摘要与 Release 一致。
-- `main` 分支已加入山湖主题、紧凑词条列表、卡片多选和录入改进，尚未正式发布。正式版标签、版本号和数据库 v3 均未变更。
+- 当前版本为 [`v1.1.1`](https://github.com/qyl123665408/word_notes/releases/tag/v1.1.1)（`1.1.1+6`）。[下载正式 APK](https://github.com/qyl123665408/word_notes/releases/download/v1.1.1/app-release.apk) · [更新说明](release-notes/v1.1.1.md) · [历史版本](https://github.com/qyl123665408/word_notes/releases)
+- 从 `v1.1.0` 升级时，在「设置 → 应用更新」里点「检查更新」，或直接覆盖安装。桌面名称改为「我的词本」，包名仍为 `com.example.word_notes`，数据库沿用 v3。卸载会删除本地数据。
 - 真实密钥问答按原安排暂缓，发音实际听感待人工确认。
 - 完整工作区的两个交接文件为 `../新版功能实施计划.md` 和 `../项目完成说明.md`，单独克隆此子仓库时以本 README 为准。
 
-## 开发版改进
+## v1.1.1 更新
 
 - 首页用山湖插画展示复习入口和学习进度，深色模式切换到月夜。插画由 Flutter 在本地绘制，离线可用。新词本直接显示添加入口。
 - 学习卡片按屏幕宽度和字号排成一至三列。复习时点击卡片显示释义和例句。统计页集中显示总词条数、已掌握、待复习和平均掌握度。
@@ -94,10 +94,10 @@ flutter test --dart-define=WORD_NOTES_PREVIEW=true
 
 | 验证对象 | 结果 |
 | --- | --- |
-| 正式版 CI | 格式检查、静态分析、40 项测试和 Release APK 打包均通过 |
-| 候选包 | 已验证官方 `v1.0.3` 旧数据迁移、网页翻译跳转和 TTS 调用 |
-| 正式 APK | Android 16 平板上 `adb install -r` 成功。应用 ID 与首次安装时间保留，设置页显示 `1.1.0 (5)`。创建、复习、掌握度和统计更新、删除卡片保留词条均正常。已清理本次测试词和卡片，未发现运行错误 |
-| 开发版 | 格式检查和静态分析通过。默认配置和预览配置各通过 78 项测试，覆盖 SQLite 事务、查重、归属、搜索、窄屏键盘、列表密度、分类定位、横竖屏切换、大字号复习和详情返回 |
+| v1.1.0 正式版 CI | 格式检查、静态分析、40 项测试和 Release APK 打包均通过 |
+| v1.1.0 候选包 | 已验证官方 `v1.0.3` 旧数据迁移、网页翻译跳转和 TTS 调用 |
+| v1.1.0 正式 APK | Android 16 平板上 `adb install -r` 成功。应用 ID 与首次安装时间保留，设置页显示 `1.1.0 (5)`。创建、复习、掌握度和统计更新、删除卡片保留词条均正常。已清理本次测试词和卡片，未发现运行错误 |
+| v1.1.1 功能验证 | 格式检查和静态分析通过。默认配置和预览配置各通过 78 项测试，覆盖 SQLite 事务、查重、归属、搜索、窄屏键盘、列表密度、分类定位、横竖屏切换、大字号复习和详情返回 |
 | 独立预览包 `1.1.1-preview+8` | 联想 TB321FU 从 `+7` 覆盖升级后，18 个示例词和 4 个已掌握词保留。默认字号竖屏首页完整显示 12 条，滑到底部完整显示 16 条。已检查详情返回、分类切换、双列卡片、复习翻面和统计。正式版安装包摘要不变 |
 | 历史独立预览包 `1.1.1-preview+6` | 已验证从使用 `v1.1.0` 代码的独立测试基线覆盖升级，卡片归属、释义与复习进度保留。正式版使用单独的签名和数据目录 |
 
@@ -118,19 +118,19 @@ python tool/build_preview.py 1.1.1-preview+8
 
 ### 正式版本发布
 
-1. 更新 `pubspec.yaml` 中的版本号，例如 `1.1.0+5`。
-2. 提交代码并推送版本标签：
+1. 更新 `pubspec.yaml` 中的版本号，并递增正式版的 Android 版本序号。为该版本编写 `release-notes/v版本号.md`，首行是应用内更新弹窗的纯文本摘要，全文用于 GitHub Release。
+2. 提交并推送到 `main` 后，给通过验证的提交打上新标签。以本次发布为例，后续发布请改用新版本号。
 
    ```bash
-   git tag v1.1.0
-   git push origin v1.1.0
+   git tag -a v1.1.1 -m "我的词本 v1.1.1"
+   git push origin refs/tags/v1.1.1
    ```
 
-3. GitHub Actions 会校验标签与 `pubspec.yaml` 版本一致，再执行质量检查、生成 Android 工程、使用固定 Release 密钥签名构建 APK，并自动创建 GitHub Release。
+3. GitHub Actions 会执行质量检查、生成 Android 工程、校验版本标签和发布说明，使用固定 Release 密钥签名构建 APK，并自动创建 GitHub Release。
 4. Release 同时上传 `app-release.apk` 和 `version.json`。App 会读取最新 Release 的 `version.json` 判断更新。
 5. 打开仓库 **Releases** 页面，下载对应版本的 `app-release.apk`。
 
-当前正式 Release：<https://github.com/qyl123665408/word_notes/releases/tag/v1.1.0>
+[查看最新正式版](https://github.com/qyl123665408/word_notes/releases/latest)
 
 Release 附件默认持续保留，直到手动删除。仓库已设为公开，Release 可匿名访问。
 
@@ -138,7 +138,7 @@ Release 附件默认持续保留，直到手动删除。仓库已设为公开，
 
 - GitHub Actions Secrets 中保存固定签名密钥：`ANDROID_KEYSTORE_BASE64`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`、`ANDROID_KEY_ALIAS`。
 - 所有正式版本必须使用同一把密钥签名，否则 Android 会拒绝覆盖安装。
-- 应用启动时会自动检查更新；也可以在「翻译设置 → 应用更新」中手动检查。
+- 正式版启动时会自动检查更新，也可以在「设置 → 应用更新」中手动检查。
 - Android 8.0 及以上需要用户允许"安装未知应用"，最后一步由系统安装器确认。
 
 ### 测试构建

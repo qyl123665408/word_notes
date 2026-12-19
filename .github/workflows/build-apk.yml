@@ -129,6 +129,7 @@ jobs:
             echo "版本不一致：pubspec=$VERSION，标签=$TAG_VERSION"
             exit 1
           fi
+          test -s "release-notes/$GITHUB_REF_NAME.md"
 
       - name: 打包 release APK
         run: flutter build apk --release
@@ -149,6 +150,10 @@ jobs:
               raise SystemExit("pubspec.yaml 版本格式错误")
           version_name, version_code = match.groups()
           apk = Path("build/app/outputs/flutter-apk/app-release.apk")
+          notes = Path("release-notes") / f"{os.environ['GITHUB_REF_NAME']}.md"
+          summary = notes.read_text(encoding="utf-8").splitlines()[0].strip()
+          if not summary:
+              raise SystemExit("发布说明首行须填写应用内更新摘要")
           info = {
               "versionName": version_name,
               "versionCode": int(version_code),
@@ -158,7 +163,7 @@ jobs:
                   f"/releases/download/{os.environ['GITHUB_REF_NAME']}/app-release.apk"
               ),
               "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
-              "notes": "新增学习卡片、美式发音与 AI 学习助手，优化界面与交互",
+              "notes": summary,
           }
           Path("build/app/outputs/flutter-apk/version.json").write_text(
               json.dumps(info, ensure_ascii=False, indent=2),
@@ -178,7 +183,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "$APK" "$VERSION_JSON" \
               --title "我的词本 ${GITHUB_REF_NAME}" \
-              --generate-notes
+              --verify-tag --notes-file "release-notes/$GITHUB_REF_NAME.md"
           fi
 
       - name: 上传 APK 作为可下载产物
