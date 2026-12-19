@@ -6,6 +6,8 @@ import '../models/word_entry.dart';
 import '../providers/word_provider.dart';
 import '../widgets/card_picker.dart';
 import '../widgets/word_card.dart';
+import '../widgets/lake_scene.dart';
+import '../notebook_theme.dart';
 import 'detail_page.dart';
 import 'edit_page.dart';
 import 'review_page.dart';
@@ -77,8 +79,12 @@ class CardsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<WordProvider>();
-    final theme = Theme.of(context);
     final cards = vm.cards;
+    final inset = notebookInset(context);
+    final width = MediaQuery.sizeOf(context).width - inset * 2;
+    final scale = MediaQuery.textScalerOf(context);
+    final columns = (width / scale.scale(245)).floor().clamp(1, 3);
+    final coverHeight = (width / columns * .34).clamp(84.0, 118.0);
 
     return Scaffold(
       appBar: AppBar(
@@ -93,66 +99,53 @@ class CardsPage extends StatelessWidget {
       ),
       body: vm.loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
+          : CustomScrollView(
+              slivers: [
                 if (vm.error != null)
-                  MaterialBanner(
-                    content: Text(vm.error!),
-                    leading: const Icon(Icons.error_outline),
-                    actions: [
-                      TextButton(
-                        onPressed: vm.clearError,
-                        child: const Text('关闭'),
-                      ),
-                    ],
-                  ),
-                Text(
-                  '把单词放进不同场景，记得更清楚',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth < 620
-                        ? constraints.maxWidth
-                        : ((constraints.maxWidth - 16) / 2)
-                            .clamp(280.0, 420.0)
-                            .toDouble();
-                    return Wrap(
-                      spacing: 16,
-                      runSpacing: 16,
-                      children: [
-                        for (final card in cards)
-                          SizedBox(
-                            width: width,
-                            child: _CardTile(
-                              card: card,
-                              count: vm.cardWordCount(card.id!),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      CardDetailPage(cardId: card.id!),
-                                ),
-                              ),
-                              onRename: () => _renameCard(context, card),
-                              onDelete: card.isDefault
-                                  ? null
-                                  : () => _deleteCard(context, card),
-                            ),
-                          ),
-                        SizedBox(
-                          width: width,
-                          child: _NewCardTile(
-                            onTap: () => _createCard(context),
-                          ),
-                        ),
+                  SliverToBoxAdapter(
+                    child: MaterialBanner(
+                      content: Text(vm.error!),
+                      leading: const Icon(Icons.error_outline),
+                      actions: [
+                        TextButton(
+                            onPressed: vm.clearError, child: const Text('关闭')),
                       ],
-                    );
-                  },
+                    ),
+                  ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(inset, 12, inset,
+                      20 + MediaQuery.paddingOf(context).bottom),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                      mainAxisExtent: coverHeight +
+                          32 +
+                          scale.scale(19) * 1.35 +
+                          scale.scale(14) * 1.45,
+                    ),
+                    itemCount: cards.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == cards.length) {
+                        return _NewCardTile(onTap: () => _createCard(context));
+                      }
+                      final card = cards[index];
+                      return _CardTile(
+                        card: card,
+                        count: vm.cardWordCount(card.id!),
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    CardDetailPage(cardId: card.id!))),
+                        onRename: () => _renameCard(context, card),
+                        onDelete: card.isDefault
+                            ? null
+                            : () => _deleteCard(context, card),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
@@ -182,74 +175,73 @@ class _CardTile extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: LakeScene(
+                coverIndex: card.isDefault ? 0 : card.id! - 1,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: card.isDefault
+                      ? Container(
+                          margin: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow.withOpacity(.94),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text('默认卡片',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              )),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 4, 14),
+              child: Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.style_rounded,
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-                  const Spacer(),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(card.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 18,
+                                height: 1.3)),
+                        const SizedBox(height: 5),
+                        Text('$count 个词条',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant, height: 1.4)),
+                      ])),
                   PopupMenuButton<String>(
                     tooltip: '卡片操作',
+                    icon: const Icon(Icons.more_horiz_rounded),
                     onSelected: (value) {
                       if (value == 'rename') onRename();
                       if (value == 'delete') onDelete?.call();
                     },
                     itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'rename',
-                        child: Text('重命名'),
-                      ),
+                      const PopupMenuItem(value: 'rename', child: Text('重命名')),
                       if (onDelete != null)
                         const PopupMenuItem(
-                          value: 'delete',
-                          child: Text('删除卡片'),
-                        ),
+                            value: 'delete', child: Text('删除卡片')),
                     ],
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                card.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '$count 个词条',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              if (card.isDefault) ...[
-                const SizedBox(height: 10),
-                Text(
-                  '默认卡片',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -264,12 +256,11 @@ class _NewCardTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Card(
-      color: colors.surfaceContainerHighest,
+      color: colors.surfaceContainer,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          height: 150,
           alignment: Alignment.center,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -429,6 +420,7 @@ class CardDetailPage extends StatelessWidget {
       );
     }
     final entries = vm.entriesForCard(cardId);
+    final inset = notebookInset(context);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -513,13 +505,16 @@ class CardDetailPage extends StatelessWidget {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                  inset, 12, inset, 20 + MediaQuery.paddingOf(context).bottom),
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
                 return WordCard(
                   key: ValueKey('card-$cardId-word-${entry.id}'),
                   entry: entry,
+                  first: index == 0,
+                  last: index == entries.length - 1,
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -528,7 +523,8 @@ class CardDetailPage extends StatelessWidget {
                   ),
                   trailing: IconButton(
                     tooltip: '从卡片移除',
-                    icon: const Icon(Icons.remove_circle_outline),
+                    icon: Icon(Icons.remove_circle_outline_rounded,
+                        size: 20, color: theme.colorScheme.outline),
                     onPressed: () => _removeWord(
                       context,
                       vm,

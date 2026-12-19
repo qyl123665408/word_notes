@@ -95,6 +95,8 @@ class DetailPage extends StatelessWidget {
           : vm.cardsForWord(id).map((card) => card.name).toList(),
     );
     final theme = Theme.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final colors = theme.colorScheme;
     final metadata = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -117,7 +119,7 @@ class DetailPage extends StatelessWidget {
           ),
           IconButton(
             tooltip: '编辑',
-            icon: const Icon(Icons.edit),
+            icon: const Icon(Icons.edit_outlined),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => EditPage(entry: current)),
@@ -132,89 +134,150 @@ class DetailPage extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
+          wide ? 24 : 16,
+          10,
+          wide ? 24 : 16,
           28 + MediaQuery.paddingOf(context).bottom,
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: const BoxConstraints(maxWidth: 720),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SelectionArea(
-                        child: Text(
-                          current.word,
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(wide ? 26 : 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: SelectionArea(
+                                child: Text(
+                                  current.word,
+                                  style:
+                                      theme.textTheme.headlineLarge?.copyWith(
+                                    fontFamily: 'serif',
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: wide ? 40 : 32,
+                                    height: 1.25,
+                                    letterSpacing: -.6,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            PronunciationButton(word: current.word),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (current.type.isNotEmpty)
+                              _Label(text: current.type),
+                            Text('掌握程度 ${current.mastery}/5', style: metadata),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        const Divider(),
+                        const SizedBox(height: 20),
+                        _EntrySection(title: '意思', text: current.meaning),
+                        if (current.example.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color: colors.primary.withOpacity(.07),
+                            ),
+                            child: _EntrySection(
+                                title: '例句',
+                                text: current.example,
+                                icon: Icons.format_quote_rounded),
+                          ),
+                        ],
+                        if (current.note.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          _EntrySection(
+                              title: '备注',
+                              text: current.note,
+                              icon: Icons.edit_note_rounded,
+                              color: colors.tertiary),
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    PronunciationButton(word: current.word),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    if (current.type.isNotEmpty)
-                      Text(current.type, style: metadata),
-                    Text('掌握程度 ${current.mastery}/5', style: metadata),
-                  ],
-                ),
-                _EntrySection(title: '意思', text: current.meaning),
-                if (current.example.isNotEmpty)
-                  _EntrySection(title: '例句', text: current.example),
-                if (current.note.isNotEmpty)
-                  _EntrySection(title: '备注', text: current.note),
-                const SizedBox(height: 24),
-                const Divider(),
-                const SizedBox(height: 16),
-                if (current.tag.isNotEmpty) ...[
-                  Text('分类标签', style: metadata),
-                  const SizedBox(height: 4),
-                  Text(current.tag),
-                  const SizedBox(height: 16),
-                ],
-                Text('所属卡片', style: metadata),
-                const SizedBox(height: 8),
-                if (memberships.isEmpty)
-                  const Text('仅存总词库')
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final name in memberships)
-                        Container(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: Text(name),
-                        ),
-                    ],
                   ),
-                TextButton.icon(
-                  onPressed:
-                      id == null ? null : () => _manageCards(context, current),
-                  icon: const Icon(Icons.playlist_add_rounded),
-                  label: const Text('管理所属卡片'),
                 ),
-                const SizedBox(height: 12),
-                Text('创建于 ${_createdDate(current)}', style: metadata),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: wide ? 26 : 18, vertical: 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (current.tag.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text('分类标签', style: metadata),
+                              Text(current.tag,
+                                  style: theme.textTheme.bodyLarge),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(),
+                          const SizedBox(height: 6),
+                        ],
+                        SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              spacing: 12,
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text('所属卡片', style: metadata),
+                                TextButton.icon(
+                                  onPressed: id == null
+                                      ? null
+                                      : () => _manageCards(context, current),
+                                  style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero),
+                                  icon: const Icon(Icons.playlist_add_rounded,
+                                      size: 19),
+                                  label: const Text('管理所属卡片'),
+                                ),
+                              ],
+                            )),
+                        const SizedBox(height: 4),
+                        if (memberships.isEmpty)
+                          const Text('仅存总词库')
+                        else
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            for (final name in memberships)
+                              _Label(text: name, card: true),
+                          ]),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text('创建于 ${_createdDate(current)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center),
               ],
             ),
           ),
@@ -224,34 +287,75 @@ class DetailPage extends StatelessWidget {
   }
 }
 
-class _EntrySection extends StatelessWidget {
-  final String title;
+class _Label extends StatelessWidget {
   final String text;
+  final bool card;
 
-  const _EntrySection({required this.title, required this.text});
+  const _Label({required this.text, this.card = false});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final colors = theme.colorScheme;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: card ? 7 : 4),
+      decoration: BoxDecoration(
+        color: card ? colors.surfaceContainer : colors.primaryContainer,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          SelectionArea(
-            child: Text(text,
-                style: theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
-          ),
+          if (card) ...[
+            Icon(Icons.style_outlined, color: colors.primary, size: 16),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+              child: Text(text,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: card ? colors.onSurface : colors.onPrimaryContainer,
+                  ))),
         ],
       ),
+    );
+  }
+}
+
+class _EntrySection extends StatelessWidget {
+  final String title;
+  final String text;
+  final IconData? icon;
+  final Color? color;
+
+  const _EntrySection(
+      {required this.title, required this.text, this.icon, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = color ?? theme.colorScheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          if (icon != null) ...[
+            Icon(icon, size: 20, color: accent),
+            const SizedBox(width: 5),
+          ],
+          Text(title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              )),
+        ]),
+        const SizedBox(height: 6),
+        SelectionArea(
+            child: Text(text,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: icon == null ? 18 : 16,
+                  height: 1.6,
+                ))),
+      ],
     );
   }
 }

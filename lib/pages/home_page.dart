@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:provider/provider.dart';
 import '../providers/word_provider.dart';
 import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/word_card.dart';
+import '../widgets/lake_scene.dart';
+import '../notebook_theme.dart';
 import 'edit_page.dart';
 import 'detail_page.dart';
 import 'review_page.dart';
@@ -81,25 +84,46 @@ class _HomePageState extends State<HomePage> {
     final hasEntries = all.isNotEmpty;
     final addSearch = entries.isEmpty && vm.keyword.isNotEmpty;
     final mastered = all.where((entry) => entry.mastery >= 5).length;
-    final pending = all.length - mastered;
-    final progress = all.isEmpty ? 0.0 : mastered / all.length;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final inset = notebookInset(context);
+    final stripHeight = 38 + MediaQuery.textScalerOf(context).scale(20);
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: inset,
         title: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(
-            UpdateService.isPreview
-                ? (MediaQuery.sizeOf(context).width < 370
-                    ? '词本预览'
-                    : '我的词本 · 预览')
-                : '我的词本',
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (MediaQuery.sizeOf(context).width >= 360) ...[
+                const BookMark(),
+                const SizedBox(width: 9),
+              ],
+              const Text('我的词本',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              if (UpdateService.isPreview) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text('预览',
+                      style: TextStyle(
+                          color: colors.onSecondaryContainer,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ],
           ),
         ),
         actions: [
-          IconButton.filledTonal(
+          IconButton(
             icon: const Icon(Icons.auto_awesome_outlined),
             tooltip: 'AI 学习助手',
             onPressed: () => Navigator.push(
@@ -107,15 +131,15 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute(builder: (_) => const AiChatPage()),
             ),
           ),
-          IconButton.filledTonal(
-            icon: const Icon(Icons.style_rounded),
+          IconButton(
+            icon: const Icon(Icons.style_outlined),
             tooltip: '学习卡片',
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const CardsPage()),
             ),
           ),
-          IconButton.filledTonal(
+          IconButton(
             icon: const Icon(Icons.bar_chart_rounded),
             tooltip: '学习统计',
             onPressed: () => Navigator.push(
@@ -158,7 +182,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: inset - 10),
         ],
       ),
       body: RefreshIndicator(
@@ -168,32 +192,35 @@ class _HomePageState extends State<HomePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: _ReviewSummary(
-                  pending: pending,
-                  mastered: mastered,
-                  total: all.length,
-                  progress: progress,
-                  enabled: hasEntries && !vm.loading,
-                  onStart: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ReviewPage()),
+            if (hasEntries)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(inset, 6, inset, 0),
+                sliver: SliverToBoxAdapter(
+                  child: _ReviewSummary(
+                    mastered: mastered,
+                    total: all.length,
+                    enabled: !vm.loading,
+                    onStart: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ReviewPage()),
+                    ),
                   ),
                 ),
               ),
-            ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(inset, 12, inset, 2),
               sliver: SliverToBoxAdapter(
                 child: TextField(
                   controller: _searchCtrl,
+                  style: const TextStyle(fontSize: 15),
                   // 给标签、列表标题和第一条搜索结果留出键盘上方的空间。
-                  scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 196),
+                  scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 152),
                   onChanged: vm.search,
                   decoration: InputDecoration(
                     hintText: '搜索单词、意思或备注',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                        vertical: 12, horizontal: 16),
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: vm.keyword.isEmpty
                         ? null
@@ -209,47 +236,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-            if (vm.tags.isNotEmpty)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 32 + MediaQuery.textScalerOf(context).scale(18),
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    itemCount: vm.tags.length + 1,
-                    itemBuilder: (_, index) {
-                      if (index == 0) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: const Text('全部'),
-                            avatar: const Icon(Icons.check_rounded, size: 16),
-                            selected: vm.selectedTag == null,
-                            onSelected: (_) => vm.filterTag(null),
-                          ),
-                        );
-                      }
-                      final tag = vm.tags[index - 1];
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: ConstrainedBox(
-                            constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * .65),
-                            child: Text(tag,
-                                maxLines: 1, overflow: TextOverflow.ellipsis),
-                          ),
-                          selected: vm.selectedTag == tag,
-                          onSelected: (_) => vm.filterTag(
-                            vm.selectedTag == tag ? null : tag,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
             if (vm.error != null)
               SliverToBoxAdapter(
                 child: MaterialBanner(
@@ -267,48 +253,29 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
-            SliverAppBar(
-              primary: false,
-              pinned: true,
-              automaticallyImplyLeading: false,
-              excludeHeaderSemantics: true,
-              toolbarHeight: 52,
-              titleSpacing: 16,
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            vm.selectedTag == null
-                                ? '全部词条'
-                                : '# ${vm.selectedTag}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${entries.length}',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!vm.loading && (hasEntries || addSearch))
-                    _AddWordButton(
-                      fromSearch: addSearch,
-                      onPressed: () => _addWord(vm, fromSearch: addSearch),
-                    ),
-                ],
+            if (hasEntries || addSearch)
+              SliverAppBar(
+                primary: false,
+                pinned: true,
+                automaticallyImplyLeading: false,
+                excludeHeaderSemantics: true,
+                toolbarHeight: stripHeight,
+                titleSpacing: inset,
+                title: Row(
+                  children: [
+                    Expanded(
+                        child: SizedBox(
+                            height: stripHeight,
+                            child: _TagStrip(vm: vm, count: entries.length))),
+                    const SizedBox(width: 6),
+                    if (!vm.loading)
+                      _AddWordButton(
+                        fromSearch: addSearch,
+                        onPressed: () => _addWord(vm, fromSearch: addSearch),
+                      ),
+                  ],
+                ),
               ),
-            ),
             if (vm.loading)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -325,9 +292,9 @@ class _HomePageState extends State<HomePage> {
             else
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
-                  16,
+                  inset,
                   0,
-                  16,
+                  inset,
                   20 + MediaQuery.paddingOf(context).bottom,
                 ),
                 sliver: SliverList(
@@ -337,6 +304,8 @@ class _HomePageState extends State<HomePage> {
                       return WordCard(
                         key: ValueKey('word-${entry.id}'),
                         entry: entry,
+                        first: index == 0,
+                        last: index == entries.length - 1,
                         onTap: () {
                           FocusManager.instance.primaryFocus?.unfocus();
                           Navigator.push(
@@ -359,6 +328,151 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+class _TagStrip extends StatelessWidget {
+  final WordProvider vm;
+  final int count;
+  const _TagStrip({required this.vm, required this.count});
+
+  void _select(BuildContext context, String? tag) {
+    // 已滚到列表中部时，切换分类从新结果的第一条开始，保留置顶栏。
+    final list = Scrollable.of(context).position;
+    final header = context.findAncestorRenderObjectOfType<RenderSliver>()!;
+    final start = header.constraints.precedingScrollExtent;
+    if (list.pixels > start) list.jumpTo(start);
+    vm.filterTag(tag);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tags = vm.tags;
+    final selected = vm.selectedTag;
+    if (tags.isEmpty) {
+      return Text('全部词条  $count',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700));
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      return ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: tags.length + 1,
+        itemBuilder: (_, index) {
+          final tag = index == 0 ? null : tags[index - 1];
+          final active = tag == selected;
+          final next = active ? null : tag;
+          final showCount = constraints.maxWidth > 310 ||
+              vm.keyword.isNotEmpty ||
+              selected != null;
+          return _TagButton(
+            label: tag ?? '全部',
+            active: active,
+            count: active && showCount ? count : null,
+            maxWidth: constraints.maxWidth,
+            reset: next == null,
+            onPressed: () => _select(context, next),
+          );
+        },
+      );
+    });
+  }
+}
+
+class _TagButton extends StatelessWidget {
+  final String label;
+  final bool active;
+  final int? count;
+  final double maxWidth;
+  final bool reset;
+  final VoidCallback onPressed;
+
+  const _TagButton({
+    required this.label,
+    required this.active,
+    required this.count,
+    required this.maxWidth,
+    required this.reset,
+    required this.onPressed,
+  });
+
+  void _tap(BuildContext context) {
+    onPressed();
+    // 在加入结果数后定位这个标签，避免边缘标签被横向视口截断。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final position = Scrollable.of(context).position;
+      if (reset) {
+        position.jumpTo(position.minScrollExtent);
+        return;
+      }
+      final target = context.findRenderObject()!;
+      position.ensureVisible(target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      position.ensureVisible(target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: active,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _tap(context),
+        child: Container(
+          constraints: BoxConstraints(
+              minWidth: 48, maxWidth: maxWidth.clamp(48.0, 300.0)),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(height: 7),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                      child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.25,
+                      color: active ? colors.primary : colors.onSurfaceVariant,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  )),
+                  if (count != null) ...[
+                    const SizedBox(width: 5),
+                    Text('$count',
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        )),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 5),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 170),
+                curve: Curves.easeOut,
+                width: active ? 18 : 0,
+                height: 3,
+                decoration: BoxDecoration(
+                    color: colors.primary,
+                    borderRadius: BorderRadius.circular(4)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AddWordButton extends StatelessWidget {
   final bool fromSearch;
   final VoidCallback onPressed;
@@ -370,17 +484,25 @@ class _AddWordButton extends StatelessWidget {
     final label = fromSearch ? '把搜索词存为词条' : '添加词条';
     final scale = MediaQuery.textScalerOf(context);
     final buttonWidth = scale.scale(15) * label.length + 62;
-    if (MediaQuery.sizeOf(context).width - buttonWidth < 128) {
-      return IconButton.filledTonal(
+    if (MediaQuery.sizeOf(context).width - buttonWidth <
+        (fromSearch ? 128 : 212)) {
+      return IconButton(
         tooltip: label,
         onPressed: onPressed,
         icon: const Icon(Icons.add_rounded),
       );
     }
-    return FilledButton.tonalIcon(
+    return FilledButton.icon(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 36),
+        minimumSize: const Size(0, 34),
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+        textStyle: Theme.of(context)
+            .textTheme
+            .labelLarge
+            ?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 12),
       ),
       icon: const Icon(Icons.add_rounded, size: 20),
@@ -390,18 +512,14 @@ class _AddWordButton extends StatelessWidget {
 }
 
 class _ReviewSummary extends StatelessWidget {
-  final int pending;
   final int mastered;
   final int total;
-  final double progress;
   final bool enabled;
   final VoidCallback onStart;
 
   const _ReviewSummary({
-    required this.pending,
     required this.mastered,
     required this.total,
-    required this.progress,
     required this.enabled,
     required this.onStart,
   });
@@ -411,68 +529,98 @@ class _ReviewSummary extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    final start = enabled ? onStart : null;
-    final compact = MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(15) * 20;
+    final scale = MediaQuery.textScalerOf(context);
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 560 && scale.scale(16) < 24;
+    final horizontal = wide && size.height < 720 && size.width > size.height;
+    final compact = size.width < scale.scale(16) * 16;
+    final figures = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '待复习 ${total - mastered}',
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: wide && !horizontal ? 24 : 21,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '已掌握 $mastered / $total',
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            if (wide && (!horizontal || size.width >= 840))
+              SizedBox(
+                width: 88,
+                child: LinearProgressIndicator(
+                  value: mastered / total,
+                  minHeight: 5,
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(6),
+                  backgroundColor: colors.primary.withOpacity(.14),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
     return Semantics(
       container: true,
       label: '学习概览',
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '待复习 $pending',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '已掌握 $mastered / $total',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: LakeScene(
+          textWidth: (horizontal ? 200 : 20) +
+              scale.scale(21) *
+                  (4.8 + (total.toString().length - 2).clamp(0, 6) * .7),
+          child: Container(
+            width: double.infinity,
+            padding: horizontal
+                ? const EdgeInsets.symmetric(horizontal: 22, vertical: 11)
+                : EdgeInsets.fromLTRB(
+                    wide ? 24 : 18, wide ? 16 : 12, 16, wide ? 10 : 6),
+            child: Flex(
+              direction: horizontal ? Axis.horizontal : Axis.vertical,
+              crossAxisAlignment: horizontal
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (horizontal) Flexible(child: figures) else figures,
+                if (horizontal)
+                  const SizedBox(width: 24)
+                else
                   const SizedBox(height: 6),
-                  LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 4,
-                    borderRadius: BorderRadius.circular(4),
-                    backgroundColor:
-                        colors.onPrimaryContainer.withOpacity(0.14),
-                    color: colors.primary,
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    shape: const StadiumBorder(),
+                    textStyle: theme.textTheme.labelLarge
+                        ?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            if (compact)
-              IconButton.filled(
-                tooltip: '开始复习',
-                onPressed: start,
-                icon: const Icon(Icons.play_arrow_rounded),
-              )
-            else
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  iconAlignment: IconAlignment.end,
+                  onPressed: enabled ? onStart : null,
+                  icon: Icon(Icons.arrow_forward_rounded,
+                      size: compact ? 16 : 18),
+                  label: const Text('开始复习'),
                 ),
-                onPressed: start,
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('开始复习'),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -498,29 +646,30 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(28),
+          if (filtered)
+            Icon(Icons.search_off_rounded, size: 48, color: colors.primary)
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: const ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(24)),
+                child: LakeScene(
+                  coverIndex: 0,
+                  child: AspectRatio(aspectRatio: 2.6),
+                ),
+              ),
             ),
-            child: Icon(
-              filtered ? Icons.search_off_rounded : Icons.menu_book_rounded,
-              size: 40,
-              color: colors.primary,
-            ),
-          ),
           const SizedBox(height: 20),
           Text(
-            filtered ? '没有找到匹配的词条' : '从第一个词开始',
+            filtered ? '未找到词条' : '记下第一个词',
+            textAlign: TextAlign.center,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            filtered ? '试试其他关键词，或切换到“全部”标签' : '遇到不认识的词，随手记下来',
+            filtered ? '试试其他关键词或分类' : '遇到不认识的词，随手记下来',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
